@@ -2,6 +2,9 @@ import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { recipeRouter } from './routes/recipeRoutes';
+import { panicRouter } from './routes/panicRoutes';
+import { measurementRouter } from './routes/measurementRoutes';
+import { settingsRouter } from './routes/settingsRoutes';
 
 // Load environment variables
 dotenv.config();
@@ -27,6 +30,10 @@ app.get('/health', (req: Request, res: Response) => {
 
 // Routes
 app.use('/api/recipes', recipeRouter);
+app.use('/api/recipe', recipeRouter);
+app.use('/api/panic', panicRouter);
+app.use('/api/measurement', measurementRouter);
+app.use('/api/settings', settingsRouter);
 
 // Global Error Handler
 app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
