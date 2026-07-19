@@ -1,4 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
+import { generateRecipe } from '../services/aiService';
+import { validateRecipeJSON } from '../validators/recipeValidator';
 
 /**
  * POST /api/recipe/generate
@@ -10,11 +12,28 @@ export const generate = async (req: Request, res: Response, next: NextFunction):
 
     console.log('[RecipeController.generate] Generating recipe with:', { ingredients, servings, time, budget });
 
-    // Boilerplate empty response
+    const recipeData = await generateRecipe(
+      ingredients || '',
+      servings || '',
+      time || '',
+      budget || ''
+    );
+
+    const isValid = validateRecipeJSON(recipeData);
+
+    if (!isValid) {
+      console.error('[RecipeController.generate] Recipe JSON validation failed. Object keys did not match strict contract.');
+      res.status(502).json({
+        success: false,
+        error: 'Bad Gateway',
+        message: 'The AI model returned an invalid recipe structure.'
+      });
+      return;
+    }
+
     res.status(200).json({
       success: true,
-      message: 'Recipe generation route active',
-      recipe: null
+      recipe: recipeData
     });
   } catch (error) {
     next(error);
