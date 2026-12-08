@@ -1,481 +1,452 @@
-import { useState, useRef, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Sparkles, 
-  Send, 
-  RotateCcw, 
-  ChefHat, 
-  Clock, 
+import {
   ChevronRight,
-  User
+  Plus,
+  X,
+  RefreshCw,
 } from 'lucide-react';
-import { Button } from '../components/ui/Button';
-import { Card } from '../components/ui/Card';
+import {
+  UserIcon,
+  UsersIcon,
+  SearchIcon,
+  ClockIcon,
+  StarPlannerIcon,
+  HeartIcon,
+  UtensilsIcon,
+  AlertIcon,
+} from '../components/icons/ChefIcons';
+import { Button, Card } from '../components/common';
+import { usePlannerSuggest } from '../hooks/usePlannerSuggest'
+import type { PlannerRecipe } from '../hooks/usePlannerSuggest'
+// ── Serving / time maps ────────────────────────────────────────────────────
 
-interface Message {
-  id: string;
-  sender: 'ai' | 'user';
-  text: string;
-  options?: string[]; // Quick-reply options
+const SERVING_MAP: Record<'me' | 'two' | 'family' | 'party', number> = {
+  me: 1,
+  two: 2,
+  family: 4,
+  party: 8,
+};
+
+const TIME_MAP: Record<'15' | '30' | '45' | '60', number> = {
+  '15': 15,
+  '30': 30,
+  '45': 45,
+  '60': 60,
+};
+
+// ── Skeleton components ────────────────────────────────────────────────────
+
+function SkeletonTopCard() {
+  return (
+    <div className="rounded-container border border-[#E5E7EB] shadow-soft-lg overflow-hidden flex flex-col md:flex-row animate-pulse">
+      <div className="w-full md:w-[40%] min-h-[220px] bg-slate-100" />
+      <div className="flex-1 p-6 space-y-4">
+        <div className="h-5 bg-slate-100 rounded-full w-3/4" />
+        <div className="h-4 bg-slate-100 rounded-full w-full" />
+        <div className="h-4 bg-slate-100 rounded-full w-5/6" />
+        <div className="flex gap-2 pt-2">
+          <div className="h-6 w-20 bg-slate-100 rounded-full" />
+          <div className="h-6 w-24 bg-slate-100 rounded-full" />
+        </div>
+        <div className="h-10 bg-slate-100 rounded-2xl w-32 mt-4" />
+      </div>
+    </div>
+  );
 }
 
-interface Recipe {
-  id: string;
-  name: string;
-  desc: string;
-  time: string;
-  difficulty: string;
-  budget: string;
-  servings: string;
+function SkeletonRow() {
+  return (
+    <div className="flex items-center justify-between p-4 bg-white border border-[#E5E7EB] rounded-container animate-pulse">
+      <div className="flex items-center gap-4">
+        <div className="w-12 h-12 rounded-xl bg-slate-100 shrink-0" />
+        <div className="space-y-2">
+          <div className="h-4 w-40 bg-slate-100 rounded-full" />
+          <div className="h-3 w-28 bg-slate-100 rounded-full" />
+        </div>
+      </div>
+      <div className="w-5 h-5 rounded-full bg-slate-100" />
+    </div>
+  );
 }
 
-const RECIPE_DATABASE: Recipe[] = [
-  { id: 'salmon', name: 'Golden Honey Garlic Salmon', desc: 'Glazed pan-seared salmon fillet prepared with fresh lemon, garlic, and pure honey.', time: '20 mins', difficulty: 'Medium', budget: 'Standard ($$)', servings: '1-2 people' },
-  { id: 'pasta', name: 'Zesty Lemon Herb Pasta', desc: 'Light spaghetti tossed with cold-pressed olive oil, minced garlic, lemon zest, and parsley.', time: '15 mins', difficulty: 'Easy', budget: 'Economy ($)', servings: '1-2 people' },
-  { id: 'stirfry', name: 'One-Pan Veggie Stir-Fry', desc: 'Crispy broccoli, bell peppers, and carrots sautéed in a savory soy-sesame glaze.', time: '18 mins', difficulty: 'Easy', budget: 'Economy ($)', servings: '3-4 people' },
-  { id: 'steak', name: 'Pan-Seared Ribeye Steak', desc: 'Premium butter-basted ribeye steak cooked with sprigs of fresh rosemary and crushed garlic.', time: '25 mins', difficulty: 'Hard', budget: 'Premium ($$$)', servings: '1-2 people' },
-  { id: 'tacos', name: 'Easy Black Bean Tacos', desc: 'Warm tortillas stuffed with seasoned black beans, fresh avocado slices, and pico de gallo.', time: '12 mins', difficulty: 'Easy', budget: 'Economy ($)', servings: '3-4 people' },
-];
+// ── Missing ingredient chips ───────────────────────────────────────────────
+
+function MissingChips({ items }: { items: PlannerRecipe['missingIngredients'] }) {
+  if (!items.length) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5 pt-1">
+      {items.slice(0, 4).map(ing => (
+        <span
+          key={ing.name}
+          className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-50 border border-rose-100 text-rose-600 text-[10px] font-bold rounded-full"
+        >
+          <X className="w-2.5 h-2.5" /> {ing.name}
+        </span>
+      ))}
+      {items.length > 4 && (
+        <span className="inline-flex items-center px-2.5 py-1 bg-slate-50 border border-slate-100 text-slate-500 text-[10px] font-bold rounded-full">
+          +{items.length - 4} more
+        </span>
+      )}
+    </div>
+  );
+}
+
+// ── Main component ─────────────────────────────────────────────────────────
 
 export const AIPlanner = () => {
   const navigate = useNavigate();
-  const chatEndRef = useRef<HTMLDivElement>(null);
 
-  // Conversational state
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 'welcome',
-      sender: 'ai',
-      text: "Hello! I am ChefBuddy, your AI Cooking Coach. Tell me what you want to cook today! You can mention ingredients, cravings, or style (e.g., 'Quick salmon dinner for 2 people').",
-    }
-  ]);
+  // Serving / time selection
+  const [servingKey, setServingKey] = useState<'me' | 'two' | 'family' | 'party'>('me');
+  const [timeKey, setTimeKey] = useState<'15' | '30' | '45' | '60'>('30');
+
+  // Pantry ingredients
+  const [ingredients, setIngredients] = useState<string[]>(['Chicken', 'Rice']);
   const [inputValue, setInputValue] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
 
-  // Extracted parameters
-  const [servings, setServings] = useState<string | null>(null);
-  const [time, setTime] = useState<string | null>(null);
-  const [budget, setBudget] = useState<string | null>(null);
-
-  const [currentFollowup, setCurrentFollowup] = useState<'servings' | 'time' | 'budget' | null>(null);
-  const [recommendedRecipes, setRecommendedRecipes] = useState<Recipe[]>([]);
-
-  // Scroll to bottom of chat
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading]);
-
-  // Mock Natural Language Query Parser
-  const parseQuery = (text: string) => {
-    const lower = text.toLowerCase();
-    let extractedServings = servings;
-    let extractedTime = time;
-    let extractedBudget = budget;
-
-    // Parse Servings
-    if (lower.includes('1 person') || lower.includes('2 people') || lower.includes('for 1') || lower.includes('for 2') || lower.includes('couple') || lower.includes('myself')) {
-      extractedServings = '1-2 people';
-    } else if (lower.includes('3 people') || lower.includes('4 people') || lower.includes('for 3') || lower.includes('for 4') || lower.includes('family') || lower.includes('group')) {
-      extractedServings = '3-4 people';
-    } else if (lower.includes('5 people') || lower.includes('more people') || lower.includes('for 5') || lower.includes('party')) {
-      extractedServings = '5+ people';
+  const handleAddIngredient = (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = inputValue.trim();
+    if (val && !ingredients.includes(val)) {
+      setIngredients(prev => [...prev, val]);
+      setInputValue('');
     }
-
-    // Parse Time
-    if (lower.includes('15 min') || lower.includes('10 min') || lower.includes('12 min') || lower.includes('fast') || lower.includes('quick') || lower.includes('instant')) {
-      extractedTime = 'Under 15 mins';
-    } else if (lower.includes('20 min') || lower.includes('30 min') || lower.includes('half hour') || lower.includes('under 30')) {
-      extractedTime = 'Under 30 mins';
-    } else if (lower.includes('long') || lower.includes('slow') || lower.includes('no limit') || lower.includes('time available')) {
-      extractedTime = 'No limit';
-    }
-
-    // Parse Budget
-    if (lower.includes('cheap') || lower.includes('budget') || lower.includes('economy') || lower.includes('save money') || lower.includes('low cost')) {
-      extractedBudget = 'Economy ($)';
-    } else if (lower.includes('standard') || lower.includes('normal') || lower.includes('average') || lower.includes('moderate')) {
-      extractedBudget = 'Standard ($$)';
-    } else if (lower.includes('premium') || lower.includes('fancy') || lower.includes('steak') || lower.includes('special occasion') || lower.includes('expensive')) {
-      extractedBudget = 'Premium ($$$)';
-    }
-
-    return {
-      servings: extractedServings,
-      time: extractedTime,
-      budget: extractedBudget
-    };
   };
 
-  const handleSendMessage = (text: string) => {
-    if (!text.trim()) return;
-
-    // Add user message
-    const userMessageId = `user-${Date.now()}`;
-    setMessages((prev) => [...prev, { id: userMessageId, sender: 'user', text }]);
-    setInputValue('');
-    setIsLoading(true);
-
-    setTimeout(() => {
-      // If we are answering a followup question
-      if (currentFollowup) {
-        processFollowupAnswer(text);
-        return;
-      }
-
-      // Initial natural language query parse
-      const parsed = parseQuery(text);
-      
-      setServings(parsed.servings);
-      setTime(parsed.time);
-      setBudget(parsed.budget);
-
-      evaluateNextStep(parsed.servings, parsed.time, parsed.budget);
-    }, 1000);
+  const handleRemoveIngredient = (ing: string) => {
+    setIngredients(prev => prev.filter(i => i !== ing));
   };
 
-  const processFollowupAnswer = (answer: string) => {
-    const lower = answer.toLowerCase();
-    let nextServings = servings;
-    let nextTime = time;
-    let nextBudget = budget;
+  // Derived numeric values
+  const servings = SERVING_MAP[servingKey];
+  const maxTime = TIME_MAP[timeKey];
 
-    if (currentFollowup === 'servings') {
-      if (lower.includes('1') || lower.includes('2') || lower.includes('small')) nextServings = '1-2 people';
-      else if (lower.includes('3') || lower.includes('4') || lower.includes('medium')) nextServings = '3-4 people';
-      else nextServings = '5+ people';
-      setServings(nextServings);
-    } else if (currentFollowup === 'time') {
-      if (lower.includes('15') || lower.includes('quick')) nextTime = 'Under 15 mins';
-      else if (lower.includes('30') || lower.includes('half')) nextTime = 'Under 30 mins';
-      else nextTime = 'No limit';
-      setTime(nextTime);
-    } else if (currentFollowup === 'budget') {
-      if (lower.includes('economy') || lower.includes('cheap') || lower.includes('$')) nextBudget = 'Economy ($)';
-      else if (lower.includes('premium') || lower.includes('fancy') || lower.includes('expensive')) nextBudget = 'Premium ($$$)';
-      else nextBudget = 'Standard ($$)';
-      setBudget(nextBudget);
-    }
+  // Live data hook (debounced 500ms, AbortController inside)
+  const { recipes, isLoading, error, retry } = usePlannerSuggest(servings, maxTime, ingredients);
 
-    evaluateNextStep(nextServings, nextTime, nextBudget);
-  };
+  const topRecipe = recipes[0] ?? null;
+  const restRecipes = recipes.slice(1);
 
-  const evaluateNextStep = (currentServings: string | null, currentTime: string | null, currentBudget: string | null) => {
-    const aiMessageId = `ai-${Date.now()}`;
-
-    // 1. Check Servings
-    if (!currentServings) {
-      setCurrentFollowup('servings');
-      setIsLoading(false);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: aiMessageId,
-          sender: 'ai',
-          text: "Understood! To tailor the ingredient amounts, how many people are you planning to cook for?",
-          options: ["1-2 people", "3-4 people", "5+ people"]
-        }
-      ]);
-      return;
-    }
-
-    // 2. Check Time Available
-    if (!currentTime) {
-      setCurrentFollowup('time');
-      setIsLoading(false);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: aiMessageId,
-          sender: 'ai',
-          text: "Got it. How much time do you have available to cook today?",
-          options: ["Under 15 mins", "Under 30 mins", "No limit"]
-        }
-      ]);
-      return;
-    }
-
-    // 3. Check Budget
-    if (!currentBudget) {
-      setCurrentFollowup('budget');
-      setIsLoading(false);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: aiMessageId,
-          sender: 'ai',
-          text: "Almost there! What is your budget preference for ingredients for this dish?",
-          options: ["Economy ($)", "Standard ($$)", "Premium ($$$)"]
-        }
-      ]);
-      return;
-    }
-
-    // 4. Generate Recipes if all parameters are gathered
-    setCurrentFollowup(null);
-    generateRecipeRecommendations(currentServings, currentTime, currentBudget);
-  };
-
-  const generateRecipeRecommendations = (finalServings: string, finalTime: string, finalBudget: string) => {
-    // Filter database loosely based on gathered constraints
-    // Fallback to Honey Salmon if nothing matches
-    let matched = RECIPE_DATABASE.filter((r) => {
-      const matchServings = r.servings === finalServings;
-      const matchBudget = r.budget === finalBudget;
-      return matchServings || matchBudget;
-    });
-
-    if (matched.length === 0) {
-      matched = [RECIPE_DATABASE[0], RECIPE_DATABASE[1]];
-    }
-
-    setTimeout(() => {
-      setIsLoading(false);
-      setRecommendedRecipes(matched);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `ai-results-${Date.now()}`,
-          sender: 'ai',
-          text: `Perfect! Based on your preferences (Servings: ${finalServings}, Time: ${finalTime}, Budget: ${finalBudget}), I have found some excellent recipe options for you. Check them out below!`
-        }
-      ]);
-    }, 1000);
-  };
-
-  const handleReset = () => {
-    setMessages([
-      {
-        id: 'welcome',
-        sender: 'ai',
-        text: "Hello! I am ChefBuddy, your AI Cooking Coach. Tell me what you want to cook today! You can mention ingredients, cravings, or style (e.g., 'Quick salmon dinner for 2 people').",
-      }
-    ]);
-    setInputValue('');
-    setServings(null);
-    setTime(null);
-    setBudget(null);
-    setCurrentFollowup(null);
-    setRecommendedRecipes([]);
+  // Navigate to RecipeOverview passing full recipe via router state
+  const goToRecipe = (recipe: PlannerRecipe) => {
+    navigate('/recipe', { state: { recipe } });
   };
 
   return (
-    <div className="space-y-8 flex flex-col h-[calc(100vh-140px)]">
-      
-      {/* Page Header */}
-      <div className="flex justify-between items-center shrink-0">
+    <div className="space-y-10 max-w-[900px] mx-auto px-4 py-2 select-none">
+
+      {/* 1. Header */}
+      <div className="flex justify-between items-center pb-4 border-b border-slate-100">
         <div className="space-y-1">
-          <h2 className="text-3xl font-extrabold text-slate-800 flex items-center gap-2">
-            <Sparkles className="w-8 h-8 text-primary animate-pulse" /> AI Recipe Discovery
-          </h2>
-          <p className="text-slate-500 font-medium">Conversational coach guiding you toward the perfect recipe step-by-step.</p>
+          <h1 className="text-headline-lg font-black text-slate-800">Plan Your Meal</h1>
+          <p className="text-body-md text-slate-500">Let's find something perfect for you.</p>
         </div>
-        <Button 
-          variant="outline" 
-          size="sm" 
-          onClick={handleReset} 
-          leftIcon={<RotateCcw className="w-4 h-4" />}
-        >
-          Reset Chat
-        </Button>
+        <div className="flex items-center gap-4">
+          <button className="p-2.5 hover:bg-slate-100 rounded-full text-slate-500 transition" aria-label="Search">
+            <SearchIcon className="w-5 h-5" />
+          </button>
+          <img
+            src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100&h=100"
+            alt="Chef Profile avatar"
+            className="w-10 h-10 rounded-full border-2 border-primary object-cover"
+          />
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 flex-1 min-h-0">
-        
-        {/* Chat Interface Container */}
-        <div className="lg:col-span-2 flex flex-col h-full bg-white border border-cream-200/80 rounded-3xl overflow-hidden shadow-soft-sm">
-          
-          {/* Messages view */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-6 scroll-smooth bg-cream-50/20">
-            <AnimatePresence initial={false}>
-              {messages.map((message) => (
-                <motion.div
-                  key={message.id}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3 }}
-                  className={`flex ${message.sender === 'user' ? 'justify-end' : 'justify-start'}`}
-                >
-                  <div className={`flex gap-3 max-w-[80%] ${message.sender === 'user' ? 'flex-row-reverse' : ''}`}>
-                    {/* Icon */}
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 shadow-soft-sm
-                      ${message.sender === 'user' ? 'bg-primary text-white' : 'bg-cream-200 text-slate-600'}`}
-                    >
-                      {message.sender === 'user' ? <User className="w-4 h-4" /> : <ChefHat className="w-4 h-4" />}
-                    </div>
-
-                    {/* Speech bubble */}
-                    <div className="space-y-3">
-                      <div className={`p-4 rounded-2xl text-sm leading-relaxed font-medium shadow-soft-sm
-                        ${
-                          message.sender === 'user'
-                            ? 'bg-primary text-white rounded-tr-none'
-                            : 'bg-white text-slate-700 border border-cream-200/60 rounded-tl-none'
-                        }`}
-                      >
-                        {message.text}
-                      </div>
-
-                      {/* Quick Replies pills */}
-                      {message.options && currentFollowup && messages[messages.length - 1].id === message.id && (
-                        <div className="flex flex-wrap gap-2 pt-1.5 pl-1">
-                          {message.options.map((opt) => (
-                            <button
-                              key={opt}
-                              onClick={() => handleSendMessage(opt)}
-                              className="px-3.5 py-1.5 rounded-full border border-primary text-xs font-semibold text-primary bg-white hover:bg-primary-50 transition-colors shadow-soft-sm active:scale-95"
-                            >
-                              {opt}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+      {/* 2. Servings Selection */}
+      <div className="space-y-4">
+        <h2 className="text-body-lg font-bold text-slate-800">First, for how many people?</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          {(
+            [
+              { key: 'me', label: 'Just Me', icon: <UserIcon className="w-6 h-6 mb-2" />, count: '1' },
+              { key: 'two', label: 'Two', icon: <UsersIcon className="w-6 h-6 mb-2" />, count: '2' },
+              {
+                key: 'family',
+                label: 'Family',
+                icon: (
+                  <div className="flex gap-0.5 mb-2">
+                    <UserIcon className="w-5 h-5" />
+                    <UserIcon className="w-5 h-5" />
                   </div>
-                </motion.div>
-              ))}
-
-              {isLoading && (
-                <motion.div
-                  initial={{ opacity: 0, y: 5 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="flex justify-start"
-                >
-                  <div className="flex gap-3 items-center text-slate-400 pl-11">
-                    <div className="flex gap-1">
-                      <span className="w-2.5 h-2.5 bg-primary/60 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                      <span className="w-2.5 h-2.5 bg-primary/60 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                      <span className="w-2.5 h-2.5 bg-primary/60 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                    </div>
-                    <span className="text-xs font-semibold">ChefBuddy is thinking...</span>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-            <div ref={chatEndRef} />
-          </div>
-
-          {/* Chat input form */}
-          <div className="p-4 border-t border-cream-200/60 bg-white">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSendMessage(inputValue);
-              }}
-              className="flex gap-3"
-            >
-              <input
-                type="text"
-                placeholder={
-                  currentFollowup 
-                    ? `Answering followup about ${currentFollowup}...` 
-                    : "Type a recipe request (e.g. 'Gluten-free stir-fry under 30 mins')..."
-                }
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                disabled={isLoading}
-                className="flex-1 px-4 py-3 border border-cream-300 rounded-2xl text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 text-sm"
-              />
-              <Button
-                type="submit"
-                disabled={isLoading || !inputValue.trim()}
-                variant="primary"
-                className="px-4 py-3 rounded-2xl"
+                ),
+                count: '4',
+              },
+              { key: 'party', label: 'Party', icon: <StarPlannerIcon className="w-6 h-6 mb-2" />, count: '8' },
+            ] as { key: 'me' | 'two' | 'family' | 'party'; label: string; icon: React.ReactNode; count: string }[]
+          ).map(({ key, label, icon, count }) => {
+            const isSelected = servingKey === key;
+            return (
+              <button
+                key={key}
+                onClick={() => setServingKey(key)}
+                className={`flex flex-col items-center justify-center p-6 border rounded-container transition-all duration-300 relative ${isSelected
+                    ? 'border-[#F97316] bg-white ring-2 ring-[#F97316]/10'
+                    : 'border-[#E5E7EB] bg-white hover:bg-slate-50'
+                  }`}
               >
-                <Send className="w-4 h-4" />
-              </Button>
-            </form>
-          </div>
+                <span className={isSelected ? 'text-[#F97316]' : 'text-slate-500'}>{icon}</span>
+                <span className="font-bold text-sm text-slate-800">{label}</span>
+                <span className={`text-[10px] font-semibold mt-0.5 ${isSelected ? 'text-[#F97316]' : 'text-slate-400'}`}>
+                  {count} {count === '1' ? 'person' : 'people'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
+      {/* 3. Time Selection */}
+      <div className="space-y-4">
+        <h2 className="text-body-lg font-bold text-slate-800">How much time do you have?</h2>
+        <div className="flex flex-wrap gap-3">
+          {(['15', '30', '45', '60'] as const).map(time => {
+            const isSelected = timeKey === time;
+            return (
+              <button
+                key={time}
+                onClick={() => setTimeKey(time)}
+                className={`px-6 py-2.5 rounded-full border text-xs font-bold transition-all duration-200 cursor-pointer ${isSelected
+                    ? 'border-[#9d4300] bg-orange-50/50 text-[#9d4300] font-black'
+                    : 'border-[#E5E7EB] bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+              >
+                {time === '60' ? '1 hour+' : `${time} min`}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 4. Pantry Input */}
+      <div className="space-y-4">
+        <div className="flex justify-between items-center">
+          <h2 className="text-body-lg font-bold text-slate-800">What's in your pantry?</h2>
+          <span className="text-xs font-medium text-slate-400">Optional</span>
         </div>
 
-        {/* Discovery Parameter States & Results previews */}
-        <div className="lg:col-span-1 flex flex-col gap-6 h-full min-h-0 overflow-y-auto">
-          
-          {/* Parameters tracker card */}
-          <Card className="shrink-0 p-5 space-y-4">
-            <h3 className="text-sm font-extrabold text-slate-500 uppercase tracking-widest">Extracted Criteria</h3>
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-400 font-semibold">Servings:</span>
-                <span className={`font-bold px-2 py-0.5 rounded-full text-xs
-                  ${servings ? 'bg-primary-50 text-primary-700' : 'bg-slate-100 text-slate-400'}`}
-                >
-                  {servings || 'Checking...'}
-                </span>
+        <form onSubmit={handleAddIngredient} className="relative flex items-center">
+          <SearchIcon className="w-[18px] h-[18px] absolute left-3.5 pointer-events-none" />
+          <input
+            type="text"
+            placeholder="Type ingredients (e.g., chicken, pasta)..."
+            value={inputValue}
+            onChange={e => setInputValue(e.target.value)}
+            className="w-full pl-10 pr-11 py-3 bg-[#FFFDF9] border border-[#E5DDD0] rounded-base text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#9d4300] focus:ring-2 focus:ring-[#F97316]/15 shadow-soft-sm text-sm font-medium transition-all duration-200"
+          />
+          <button
+            type="submit"
+            className="absolute right-2.5 p-1.5 hover:bg-primary-50 rounded-full text-[#9d4300] transition cursor-pointer"
+            aria-label="Add ingredient"
+          >
+            <Plus className="w-4 h-4" strokeWidth={2} />
+          </button>
+        </form>
+
+        <div className="flex flex-wrap gap-2 pt-1">
+          {ingredients.map(ing => (
+            <span
+              key={ing}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#e7eefe] rounded-full text-xs font-semibold text-slate-700 border border-slate-100 shadow-soft-sm"
+            >
+              {ing}
+              <button
+                type="button"
+                onClick={() => handleRemoveIngredient(ing)}
+                className="hover:text-red-500 transition-colors p-0.5"
+                aria-label={`Remove ${ing}`}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* 5. Results Section */}
+      <div className="space-y-6 pt-6 border-t border-slate-100">
+
+        {/* Section header */}
+        <div className="flex items-center justify-between">
+          <h2 className="text-body-lg font-black text-slate-800 flex items-center gap-2">
+            <StarPlannerIcon className="w-5 h-5" />
+            {isLoading
+              ? 'Finding matches…'
+              : error
+                ? 'Could not load recipes'
+                : recipes.length > 0
+                  ? `${recipes.length} dish${recipes.length !== 1 ? 'es' : ''} you can make`
+                  : 'No matches yet'}
+          </h2>
+          {isLoading && (
+            <RefreshCw className="w-4 h-4 text-slate-400 animate-spin" strokeWidth={1.75} />
+          )}
+        </div>
+
+        {/* ── Loading skeleton ── */}
+        {isLoading && (
+          <div className="space-y-4">
+            <SkeletonTopCard />
+            <SkeletonRow />
+            <SkeletonRow />
+          </div>
+        )}
+
+        {/* ── Error state ── */}
+        {!isLoading && error && (
+          <div className="flex flex-col items-center justify-center gap-4 py-16 text-center">
+            <div className="p-4 bg-rose-50 rounded-2xl">
+              <AlertIcon className="w-8 h-8" />
+            </div>
+            <div>
+              <p className="font-extrabold text-slate-700 text-sm">Something went wrong</p>
+              <p className="text-xs text-slate-400 mt-1 max-w-xs">{error}</p>
+            </div>
+            <button
+              onClick={retry}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#F97316] hover:bg-[#ea580c] text-white font-bold text-sm transition cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" /> Retry
+            </button>
+          </div>
+        )}
+
+        {/* ── Empty state ── */}
+        {!isLoading && !error && recipes.length === 0 && (
+          <div className="flex flex-col items-center justify-center gap-4 py-16 text-center">
+            <div className="p-4 bg-slate-50 rounded-2xl">
+              <UtensilsIcon className="w-8 h-8" />
+            </div>
+            <div>
+              <p className="font-extrabold text-slate-700 text-sm">No recipes found</p>
+              <p className="text-xs text-slate-400 mt-1 max-w-xs">
+                Try adding more ingredients or increasing your time limit.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* ── Top "Perfect Match" card ── */}
+        {!isLoading && !error && topRecipe && (
+          <Card
+            padding="none"
+            className="overflow-hidden flex flex-col md:flex-row items-stretch gap-0 border border-[#E5E7EB] shadow-soft-lg"
+          >
+            {/* Thumbnail */}
+            <div className="relative w-full md:w-[40%] min-h-[220px] bg-slate-100 overflow-hidden shrink-0">
+              {topRecipe.image ? (
+                <img
+                  src={topRecipe.image}
+                  alt={topRecipe.title}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <UtensilsIcon className="w-12 h-12" />
+                </div>
+              )}
+              {/* Time badge */}
+              <div className="absolute top-4 left-4 bg-white/90 backdrop-blur px-3 py-1 rounded-full text-xs font-bold text-slate-700 flex items-center gap-1.5 shadow-soft-sm">
+                <ClockIcon className="w-3.5 h-3.5" />
+                <span>{topRecipe.readyInMinutes}m</span>
               </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-400 font-semibold">Max Cook Time:</span>
-                <span className={`font-bold px-2 py-0.5 rounded-full text-xs
-                  ${time ? 'bg-primary-50 text-primary-700' : 'bg-slate-100 text-slate-400'}`}
-                >
-                  {time || 'Checking...'}
-                </span>
+              {/* Match % badge */}
+              <div className="absolute top-4 right-4 bg-[#F97316] text-white px-3 py-1 rounded-full text-xs font-black shadow-soft-sm">
+                {topRecipe.matchPercent}% match
               </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-400 font-semibold">Budget:</span>
-                <span className={`font-bold px-2 py-0.5 rounded-full text-xs
-                  ${budget ? 'bg-primary-50 text-primary-700' : 'bg-slate-100 text-slate-400'}`}
+            </div>
+
+            {/* Details */}
+            <div className="flex-1 p-6 flex flex-col justify-between space-y-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-headline-sm font-extrabold text-slate-800">{topRecipe.title}</h3>
+                  <button className="p-1.5 hover:bg-slate-100 rounded-full transition" aria-label="Save recipe">
+                    <HeartIcon className="w-5 h-5" filled={false} />
+                  </button>
+                </div>
+
+                <p className="text-body-md text-slate-500 leading-relaxed line-clamp-3">
+                  {topRecipe.summary}
+                </p>
+
+                {/* Tags */}
+                {topRecipe.tags.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {topRecipe.tags.map(tag => (
+                      <span
+                        key={tag}
+                        className="px-3 py-1 bg-slate-50 border border-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-500 rounded-full"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Missing ingredients */}
+                <MissingChips items={topRecipe.missingIngredients} />
+              </div>
+
+              <div className="pt-2">
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={() => goToRecipe(topRecipe)}
+                  className="w-full sm:w-auto font-bold bg-[#9d4300] hover:bg-[#783100] text-white border-transparent cursor-pointer"
+                  rightIcon={<ChevronRight className="w-4 h-4" />}
                 >
-                  {budget || 'Checking...'}
-                </span>
+                  View Recipe
+                </Button>
               </div>
             </div>
           </Card>
+        )}
 
-          {/* Results list */}
-          <div className="flex-1 min-h-0 flex flex-col">
-            <Card className="h-full flex flex-col justify-between p-6 overflow-hidden">
-              <div className="flex flex-col h-full min-h-0">
-                <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2 mb-3 shrink-0">
-                  <ChefHat className="w-5 h-5 text-primary" /> Discovery Matches
-                </h3>
-                
-                <div className="flex-1 overflow-y-auto space-y-3 pr-1 min-h-0">
-                  {recommendedRecipes.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center h-full text-center text-slate-400 gap-2.5 py-8">
-                      <Sparkles className="w-10 h-10 text-primary/30 animate-pulse" />
-                      <p className="text-xs font-semibold leading-relaxed max-w-[200px]">
-                        Recipes will load once constraints are fully gathered.
-                      </p>
-                    </div>
+        {/* ── Remaining rows ── */}
+        {!isLoading && !error && restRecipes.length > 0 && (
+          <div className="space-y-3">
+            {restRecipes.map(recipe => (
+              <div
+                key={recipe.id}
+                onClick={() => goToRecipe(recipe)}
+                className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-white border border-[#E5E7EB] hover:bg-slate-50 rounded-container cursor-pointer transition shadow-soft-sm group gap-3 sm:gap-0"
+              >
+                <div className="flex items-center gap-4 min-w-0">
+                  {recipe.image ? (
+                    <img
+                      src={recipe.image}
+                      alt={recipe.title}
+                      className="w-12 h-12 rounded-xl object-cover shrink-0"
+                    />
                   ) : (
-                    recommendedRecipes.map((recipe) => (
-                      <div
-                        key={recipe.id}
-                        onClick={() => navigate('/recipe')}
-                        className="p-4 bg-cream-50/50 hover:bg-cream-200/50 border border-cream-200/80 rounded-2xl transition-all cursor-pointer shadow-soft-sm space-y-2 group"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 className="font-extrabold text-sm text-slate-800 truncate group-hover:text-primary transition-colors">
-                            {recipe.name}
-                          </h4>
-                          <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
-                        </div>
-                        <p className="text-[11px] text-slate-500 leading-normal line-clamp-2">{recipe.desc}</p>
-                        <div className="flex items-center gap-3 pt-1 border-t border-cream-100 text-[10px] font-bold text-slate-400">
-                          <span className="flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5 text-primary" /> {recipe.time}
-                          </span>
-                          <span>{recipe.difficulty}</span>
-                        </div>
-                      </div>
-                    ))
+                    <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
+                      <UtensilsIcon className="w-5 h-5" />
+                    </div>
                   )}
+                  <div className="min-w-0">
+                    <h4 className="font-extrabold text-sm text-slate-800 group-hover:text-primary transition-colors truncate">
+                      {recipe.title}
+                    </h4>
+                    <p className="text-xs text-slate-400 flex items-center gap-1 flex-wrap mt-0.5">
+                      <span className="inline-flex items-center gap-1">
+                        <ClockIcon className="w-3.5 h-3.5" />
+                        {recipe.readyInMinutes}m
+                      </span>
+                      {recipe.tags[0] ? ` · ${recipe.tags[0]}` : ''}
+                      <span className="ml-1.5 font-semibold text-[#F97316]">{recipe.matchPercent}% match</span>
+                    </p>
+                    <MissingChips items={recipe.missingIngredients} />
+                  </div>
                 </div>
+                <ChevronRight className="w-5 h-5 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0 self-center" />
               </div>
-              {recommendedRecipes.length > 0 && (
-                <div className="text-[10px] text-slate-400 text-center pt-3 border-t border-cream-100 shrink-0">
-                  Click any dish to go to Recipe Overview.
-                </div>
-              )}
-            </Card>
+            ))}
           </div>
-
-        </div>
-
+        )}
       </div>
-
     </div>
   );
 };

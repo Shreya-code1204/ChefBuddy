@@ -3,7 +3,8 @@
 @import "tailwindcss";
 
 @theme {
-  /* Brand Warm Orange */
+  /* Premium Minimalism Color Tokens */
+  --color-primary: #9d4300;
   --color-primary-50: #FFF7ED;
   --color-primary-100: #FFEDD5;
   --color-primary-200: #FED7AA;
@@ -13,7 +14,8 @@
   --color-primary-600: #EA580C;
   --color-primary-700: #C2410C;
   --color-primary-800: #9A3412;
-  --color-primary: #F97316;
+  --color-primary-container: #f97316;
+  --color-background: #f9f9ff;
 
   /* Brand Soft Cream background and shades */
   --color-cream-50: #FFFDF9;
@@ -23,32 +25,33 @@
   --color-cream-400: #FFD699;
   --color-cream: #FFF8F0;
 
-  /* Brand Success green */
+  /* Brand Status & Panic colors */
+  --color-success: #22C55E;
   --color-success-50: #F0FDF4;
   --color-success-100: #DCFCE7;
   --color-success-500: #22C55E;
   --color-success-600: #16A34A;
-  --color-success: #22C55E;
 
-  /* Brand Warning amber */
-  --color-warning-50: #FEF3C7;
-  --color-warning-500: #F59E0B;
+  --color-panic-red: #EF4444;
+  --color-panic-amber: #F59E0B;
   --color-warning: #F59E0B;
-
-  /* Brand Error/Danger soft red */
-  --color-error-50: #FEF2F2;
-  --color-error-100: #FEE2E2;
-  --color-error-500: #EF4444;
-  --color-error-600: #DC2626;
   --color-error: #EF4444;
 
   /* Typography */
   --font-sans: 'Inter', system-ui, sans-serif;
 
+  /* Radius Scale */
+  --radius-base: 12px;
+  --radius-container: 20px;
+  --radius-feature: 24px;
+
+  /* Spacing Scale */
+  --spacing-base: 8px;
+
   /* Custom shadows */
-  --shadow-soft-sm: 0 2px 8px -2px rgba(249, 115, 22, 0.04), 0 1px 4px -1px rgba(0, 0, 0, 0.02);
-  --shadow-soft-md: 0 12px 20px -8px rgba(249, 115, 22, 0.06), 0 4px 12px -2px rgba(0, 0, 0, 0.03);
-  --shadow-soft-lg: 0 20px 32px -12px rgba(249, 115, 22, 0.08), 0 8px 20px -4px rgba(0, 0, 0, 0.04);
+  --shadow-soft-sm: 0 2px 8px -2px rgba(157, 67, 0, 0.04), 0 1px 4px -1px rgba(0, 0, 0, 0.02);
+  --shadow-soft-md: 0 12px 20px -8px rgba(157, 67, 0, 0.06), 0 4px 12px -2px rgba(0, 0, 0, 0.03);
+  --shadow-soft-lg: 0 20px 32px -12px rgba(157, 67, 0, 0.08), 0 8px 20px -4px rgba(0, 0, 0, 0.04);
 }
 
 @layer base {

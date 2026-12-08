@@ -1,0 +1,145 @@
+# ChefBuddy Product Requirements Document (PRD)
+
+## Version: 1.0 (Refactored MVP)
+## Status: Final / Approved
+## Product: ChefBuddy
+## Tagline: Cook with Confidence.
+
+---
+
+## 1. Executive Summary
+ChefBuddy is an AI-powered cooking coach designed for beginners, college students, hostel residents, and busy professionals. Unlike traditional recipe websites or basic AI chatbots, ChefBuddy active-coaches users throughout their culinary journey. It provides personalized recipe discovery, utensil-based measurement conversion, interactive single-step cooking instructions, voice assistance, and a specialized Panic Mode to guide users through recovering from real-time kitchen mistakes.
+
+The product's ultimate goal is to reduce cooking anxiety and lower the cognitive load of preparing a meal, ensuring a successful outcome even with zero prior kitchen experience.
+
+---
+
+## 2. Problem Statement
+Traditional culinary solutions present major friction points for novice cooks:
+- **Fixed Scaling**: Recipes assume rigid, standard serving sizes, forcing users to manually calculate fractions.
+- **Sterile Metrics**: Ingredient quantities are specified in grams, ounces, or cups that hostel students and beginners do not possess.
+- **High Cognitive Load**: Multi-paragraph recipe text or videos are difficult to track while managing hot appliances.
+- **Lack of Guidance**: Standard AI chatbots return text logs but do not guide the cooking process dynamically.
+- **Accident Panic**: Burnt food, boiling over, or high smoke causes immediate anxiety, often leading to abandoned meals.
+
+---
+
+## 3. Product Vision
+To build the most intuitive, stress-free, and beginner-safe AI cooking companion, empowering anyone to cook delicious, fresh meals safely and confidently.
+
+---
+
+## 4. Design & Style Guide: 'Premium Minimalism'
+The interface adheres strictly to a custom visual style called **Premium Minimalism** to evoke "Culinary Calm," using generous whitespace, friendly rounded geometry, and soft glare-reducing surfaces.
+
+### 4.1 Design Tokens (Tailwind Configuration)
+
+#### A. Color Palette
+- **Primary Color (Brand Accent)**: `#9d4300` (Used for primary branding elements and highlighted states).
+- **Primary-Container**: `#f97316` (Used for prominent buttons, indicators, and active components).
+- **Background**: `#f9f9ff` (Soft off-white canvas to minimize eye strain).
+- **Success Color**: `#22C55E` (Used for successful steps and final completion celebration).
+- **Panic-Red**: `#EF4444` (High-contrast warning indicator).
+- **Panic-Amber**: `#F59E0B` (Reassuring warning indicator).
+- **Cream Tones**: `#FDFBF7` (Soft cream background layering).
+- **Border Tones**: `#E5E7EB` (Subtle 1px boundary lines).
+
+#### B. Typography Scale (Inter exclusively)
+- **headline-xl**: `48px` (Line height: `56px`, Font weight: `700`, Letter spacing: `-0.02em`)
+- **headline-lg**: `36px` (Line height: `44px`, Font weight: `600`, Letter spacing: `-0.01em`)
+- **headline-md**: `28px` (Line height: `36px`, Font weight: `600`)
+- **headline-sm**: `24px` (Line height: `32px`, Font weight: `600`)
+- **cooking-step-mobile**: `32px` (Line height: `40px`, Font weight: `600`)
+- **body-lg**: `20px` (Line height: `30px`, Font weight: `400`)
+- **body-md**: `18px` (Line height: `28px`, Font weight: `400`)
+- **label-md**: `16px` (Line height: `24px`, Font weight: `500`)
+- **label-sm**: `14px` (Line height: `20px`, Font weight: `500`)
+
+#### C. Shapes & Radius Scale
+- **Base Radius**: `12px` (`rounded-base` for buttons, inputs, and small controls).
+- **Container Radius**: `20px` (`rounded-container` for recipe cards, list cards, and pantry frames).
+- **Feature Radius**: `24px` (`rounded-feature` for main welcome banner, panels, and modal dialogs).
+
+#### D. Spacing Scale (8px Linear Rhythm)
+- **xs**: `4px`
+- **base**: `8px`
+- **sm**: `8px`
+- **md**: `16px`
+- **lg**: `24px` (Generous padding token for cards/containers)
+- **xl**: `32px` (Generous padding token for modals/detail views)
+- **2xl**: `48px`
+- **3xl**: `64px` (Centering margins for the specialized Cooking Mode)
+
+---
+
+## 5. Core Reusable UI Components
+Built as independent, customizable components in `src/components/common`:
+
+### 5.1 `<Button>`
+- Enforces an exact `12px` border radius (`rounded-base`).
+- Variants supported:
+  - `primary`: Solid `#F97316` background with white text.
+  - `secondary`: White background with a subtle `#E5E7EB` border.
+  - `panic`: High-contrast, pulsating warning button with an Alert icon.
+  - `outline`: Transparent background with border matching the text color.
+  - `ghost`: Borderless hover-only state.
+- Supports loading states and left/right icon injection.
+
+### 5.2 `<Card>`
+- Enforces an exact `20px` border radius (`rounded-container`).
+- Standardized with a Level 1 soft shadow (`shadow-soft-sm`) and 1px border (`#E5E7EB`).
+- Supports internal padding presets: `none` (0px), `sm` (16px), `md` (20px), `lg` (24px), and `xl` (32px).
+- Accompanied by nested layout modules: `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, and `CardFooter`.
+
+### 5.3 `<Input>`
+- Enforces an exact `12px` border radius (`rounded-base`).
+- Shifts its border from `#E5E7EB` to the primary brand color (`#9d4300`) on focus.
+- Integrates validation states (`error`), support text (`description`), and leading/trailing icon attachments.
+
+---
+
+## 6. Page Specifications & User Flows
+
+### 6.1 Landing Page (`/`)
+- **Navigation Bar**: Includes Logo, Quick links (Dashboard, Community, Saved), and Auth CTA ("Log In", "Get Started").
+- **Badge**: Prominently highlights "Meet your new AI cooking coach".
+- **Hero Section**: Dual-column layout containing a bold value proposition ("Cook with Confidence"), body text, dual CTAs ("Start Cooking Free", "See how it works"), and a premium kitchen tablet mockup illustration.
+- **Footer Bar**: Displays copyright, logo, and helper categories ("Brand Info", "Useful Links", "Social").
+
+### 6.2 Home Dashboard Page (`/dashboard`)
+- **Greeting**: Personal welcome header ("Good Evening, Alex!").
+- **Pantry Search**: Search input with integrated microphone icon for natural language ingredients submission, and quick tags ("I have Paneer", "Dinner in 20m").
+- **Section 1 (Split Row)**:
+  - **Continue Cooking (2/3 width)**: Shows the current active step in a card with a progress bar (e.g. "Step 3 of 8: Creamy Lemon Garlic Pasta" at "38% Complete") and a "Resume" button.
+  - **Quick Pantry (1/3 width)**: Displays a checklist of active ingredients with an add-ingredient text bar.
+- **Section 2**: "For You" recipes row displaying 3-column cards with visual covers, bookmarks, difficulty tags, and price indicators (e.g. "Roasted Sweet Potato Quinoa Bowl" at "$4.50/serving").
+
+### 6.3 AI Planner Page (`/planner`)
+- **Serving Selector**: Grid containing interactive sizing choices ("Just Me", "Two", "Family", "Party").
+- **Time Selector**: Multi-choice horizontal pills ("15 min", "30 min", "45 min", "1 hour+").
+- **Pantry Input**: Dynamic tag input with checkable labels for items currently in the kitchen.
+- **Results**: Renders a premium "Perfect Match Found" card ("One-Pan Lemon Herb Chicken") on search execution, showing estimated prep time, descriptive tags, and a "View Recipe" action.
+
+### 6.4 Recipe Overview Page (`/recipe`)
+- **Header Section**: Main recipe title ("Creamy Garlic Tuscan Salmon") and a "ChefBuddy Verified" overlay badge.
+- **Visual Grid**:
+  - **Left side**: Image cover, description, metrics cards (Total time, Difficulty level, Servings counter with adjust increments), and a checkable "Before You Start" safety list.
+  - **Right side**: Ingredients list with a toggle for **Metric** vs **Utensils** formats, and action CTAs ("Start Interactive Cooking", "Save to Planner").
+
+### 6.5 Interactive Cooking Mode (`/cooking`)
+- **No-Scroll Layout**: Constrains all elements to the visible viewport to prevent scrolling with messy hands.
+- **Typography**: Uses the enlarged `cooking-step-mobile` font size (32px) so instructions are readable from 3 feet away.
+- **Voice Control**: Renders a pulsating circular floating microphone button to toggle the AI assistant's active listener state.
+- **Progress Tracker**: Displays a thick `8px` progress indicator at the top using the primary orange color.
+- **Navigation Controls**: Large, easily-clickable "Previous Step" and "Next Step" buttons at the bottom.
+- **Panic Action**: A persistent warning button that toggles the **Panic Panel** overlay containing recovery procedures for common mistakes (e.g. over-salted dishes).
+
+---
+
+## 7. Technology Stack
+- **Core Library**: React (Vite environment)
+- **Styling**: Tailwind CSS & Vanilla CSS
+- **Icons**: Lucide React
+- **Animations**: Framer Motion
+- **Runtime Environment**: Node.js & Express
+- **Build System**: TypeScript (`tsc -b`)

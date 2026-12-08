@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { generatePanicAdvice } from '../services/aiService';
 
 /**
  * POST /api/panic
@@ -6,16 +7,22 @@ import { Request, Response, NextFunction } from 'express';
  */
 export const panic = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { emergencyType } = req.body;
+    const { problem, currentStep, emergencyType } = req.body;
 
-    console.log('[PanicController.panic] Emergency triggered:', emergencyType);
+    // Use problem as primary description, fallback to emergencyType
+    const description = problem || emergencyType || 'general emergency';
+    const stepText = currentStep || 'general cooking';
 
-    // Boilerplate empty response
+    console.log('[PanicController.panic] Emergency triggered:', description, 'at step:', stepText);
+
+    // Generate response instructions
+    const instructions = await generatePanicAdvice(description, stepText);
+
     res.status(200).json({
       success: true,
-      message: 'Emergency panic route active',
-      emergencyType,
-      instructions: []
+      message: 'Emergency panic advice generated',
+      emergencyType: emergencyType || description,
+      instructions
     });
   } catch (error) {
     next(error);

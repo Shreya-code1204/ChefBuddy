@@ -1,21 +1,25 @@
 import { useState } from 'react';
-import { Link, useLocation, Outlet } from 'react-router-dom';
+import { Link, useLocation, Outlet, useNavigate } from 'react-router-dom';
+import { useClerk } from '@clerk/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  ChefHat, 
-  Flame, 
-  Sparkles, 
-  BookOpen, 
-  Heart, 
-  Settings, 
-  AlertOctagon, 
+import {
   LogOut,
   X,
-  Compass,
   Check,
-  Search
 } from 'lucide-react';
+import {
+  ChefHatIcon,
+  FlameIcon,
+  StarPlannerIcon,
+  CompassIcon,
+  HeartIcon,
+  BookIcon,
+  GearIcon,
+  AlertIcon,
+  SearchIcon,
+} from '../icons/ChefIcons';
 import { Button } from '../ui/Button';
+import { PanicPanel } from '../ui/PanicPanel';
 
 // Cooking Dictionary data helper
 const DICTIONARY_TERMS = [
@@ -32,11 +36,17 @@ const DICTIONARY_TERMS = [
 
 export const Layout = () => {
   const location = useLocation();
-  
+  const navigate = useNavigate();
+  const { signOut } = useClerk();
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/');
+  };
+
   // State for quick access drawers/modals
   const [isPanicOpen, setIsPanicOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isSavedOpen, setIsSavedOpen] = useState(false);
   const [isDictOpen, setIsDictOpen] = useState(false);
 
   // Dictionary search query
@@ -46,31 +56,26 @@ export const Layout = () => {
   const [diet, setDiet] = useState<string[]>(['None']);
   const [appliances, setAppliances] = useState<string[]>(['Stove', 'Oven']);
 
-  // Panic triggers
-  const [panicActive, setPanicActive] = useState<string | null>(null);
-
   const mainNavItems = [
-    { path: '/dashboard', label: 'Dashboard', icon: <Flame className="w-5 h-5" /> },
-    { path: '/planner', label: 'AI Planner', icon: <Sparkles className="w-5 h-5" /> },
-    { path: '/recipe', label: 'Recipe Overview', icon: <Compass className="w-5 h-5" /> },
+    { path: '/dashboard', label: 'Dashboard', icon: <FlameIcon className="w-5 h-5" /> },
+    { path: '/planner', label: 'AI Planner', icon: <StarPlannerIcon className="w-5 h-5" /> },
+    { path: '/recipe', label: 'Recipe Overview', icon: <CompassIcon className="w-5 h-5" /> },
   ];
 
   const filteredTerms = DICTIONARY_TERMS.filter(
-    (t) => t.term.toLowerCase().includes(dictSearch.toLowerCase()) || 
-           t.definition.toLowerCase().includes(dictSearch.toLowerCase())
+    (t) => t.term.toLowerCase().includes(dictSearch.toLowerCase()) ||
+      t.definition.toLowerCase().includes(dictSearch.toLowerCase())
   );
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col md:flex-row relative">
-      
+
       {/* 1. Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 bg-white border-r border-cream-200/80 flex-col justify-between p-6 flex-shrink-0 shadow-soft-sm">
         <div className="space-y-8">
           {/* Logo */}
           <Link to="/dashboard" className="flex items-center gap-2.5 px-2">
-            <div className="p-2 bg-primary-50 rounded-2xl text-primary">
-              <ChefHat className="w-6 h-6" />
-            </div>
+            <ChefHatIcon className="w-8 h-8 shrink-0" />
             <span className="font-extrabold text-xl tracking-tight text-slate-800">ChefBuddy</span>
           </Link>
 
@@ -84,8 +89,8 @@ export const Layout = () => {
                   key={item.path}
                   to={item.path}
                   className={`flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-medium transition-all duration-200
-                    ${isActive 
-                      ? 'bg-primary-50 text-primary shadow-soft-sm' 
+                    ${isActive
+                      ? 'bg-primary-50 text-primary shadow-soft-sm'
                       : 'text-slate-600 hover:bg-cream-200/50 hover:text-slate-900'
                     }`}
                 >
@@ -100,24 +105,24 @@ export const Layout = () => {
           <div className="space-y-1.5 pt-4 border-t border-cream-200/40">
             <span className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-2">Quick Access</span>
             <button
-              onClick={() => setIsSavedOpen(true)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-medium text-slate-600 hover:bg-cream-200/50 hover:text-slate-900 transition-all text-left"
+              onClick={() => navigate('/saved')}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-medium text-slate-600 hover:bg-cream-200/50 hover:text-slate-900 transition-all text-left cursor-pointer"
             >
-              <Heart className="w-5 h-5 text-red-400 fill-red-400/20" />
+              <HeartIcon className="w-5 h-5 shrink-0" />
               Saved Recipes
             </button>
             <button
               onClick={() => setIsDictOpen(true)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-medium text-slate-600 hover:bg-cream-200/50 hover:text-slate-900 transition-all text-left"
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-medium text-slate-600 hover:bg-cream-200/50 hover:text-slate-900 transition-all text-left cursor-pointer"
             >
-              <BookOpen className="w-5 h-5 text-indigo-500" />
+              <BookIcon className="w-5 h-5 shrink-0" />
               Cooking Dictionary
             </button>
             <button
               onClick={() => setIsSettingsOpen(true)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-medium text-slate-600 hover:bg-cream-200/50 hover:text-slate-900 transition-all text-left"
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-medium text-slate-600 hover:bg-cream-200/50 hover:text-slate-900 transition-all text-left cursor-pointer"
             >
-              <Settings className="w-5 h-5 text-emerald-500" />
+              <GearIcon className="w-5 h-5 shrink-0" />
               Kitchen Settings
             </button>
           </div>
@@ -132,40 +137,44 @@ export const Layout = () => {
             onClick={() => setIsPanicOpen(true)}
             className="w-full flex items-center justify-center gap-2.5 py-3 rounded-2xl bg-error text-white font-bold text-sm shadow-soft-sm shadow-error-500/10 cursor-pointer animate-pulse"
           >
-            <AlertOctagon className="w-5 h-5" />
+            <AlertIcon className="w-5 h-5" />
             PANIC MODE
           </motion.button>
 
-          <Link
-            to="/"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-medium text-slate-400 hover:text-slate-800 transition-colors"
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-medium text-slate-400 hover:text-slate-800 transition-colors cursor-pointer text-left"
           >
             <LogOut className="w-5 h-5" />
-            Exit App
-          </Link>
+            Sign Out
+          </button>
         </div>
       </aside>
 
       {/* 2. Mobile Header & Navigation */}
       <header className="md:hidden bg-white border-b border-cream-200/80 p-4 flex items-center justify-between shadow-soft-sm">
         <Link to="/dashboard" className="flex items-center gap-2">
-          <div className="p-1.5 bg-primary-50 rounded-xl text-primary">
-            <ChefHat className="w-5 h-5" />
-          </div>
+          <ChefHatIcon className="w-7 h-7" />
           <span className="font-extrabold text-lg tracking-tight text-slate-800">ChefBuddy</span>
         </Link>
-        
+
         {/* Panic button on mobile header */}
         <div className="flex items-center gap-3">
           <button
             onClick={() => setIsPanicOpen(true)}
             className="p-2 bg-error text-white rounded-xl shadow-soft-sm animate-pulse"
           >
-            <AlertOctagon className="w-5 h-5" />
+            <AlertIcon className="w-5 h-5" />
           </button>
-          <Link to="/" className="text-slate-400 p-2">
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="text-slate-400 hover:text-slate-700 p-2 cursor-pointer"
+            aria-label="Sign Out"
+          >
             <LogOut className="w-5 h-5" />
-          </Link>
+          </button>
         </div>
       </header>
 
@@ -186,24 +195,24 @@ export const Layout = () => {
           );
         })}
         <button
-          onClick={() => setIsSavedOpen(true)}
+          onClick={() => navigate('/saved')}
           className="flex flex-col items-center p-2 text-slate-400 rounded-xl text-xs font-semibold gap-1"
         >
-          <Heart className="w-5 h-5" />
+          <HeartIcon className="w-5 h-5" filled={false} />
           Saved
         </button>
         <button
           onClick={() => setIsDictOpen(true)}
           className="flex flex-col items-center p-2 text-slate-400 rounded-xl text-xs font-semibold gap-1"
         >
-          <BookOpen className="w-5 h-5" />
+          <BookIcon className="w-5 h-5" />
           Dict
         </button>
         <button
           onClick={() => setIsSettingsOpen(true)}
           className="flex flex-col items-center p-2 text-slate-400 rounded-xl text-xs font-semibold gap-1"
         >
-          <Settings className="w-5 h-5" />
+          <GearIcon className="w-5 h-5" />
           Config
         </button>
       </nav>
@@ -215,118 +224,10 @@ export const Layout = () => {
 
       {/* 4. Slide-Over/Modal Drawer Interfaces (AnimatePresence) */}
       <AnimatePresence>
-        
-        {/* PANEL: Panic Mode (Kitchen Disasters) */}
-        {isPanicOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          >
-            <motion.div
-              initial={{ scale: 0.95, y: 15 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.95, y: 15 }}
-              className="bg-white border-4 border-error rounded-3xl p-6 md:p-8 max-w-lg w-full shadow-soft-lg space-y-6"
-            >
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-error-50 text-error rounded-2xl animate-bounce">
-                    <AlertOctagon className="w-7 h-7" />
-                  </div>
-                  <div>
-                    <h3 className="text-2xl font-black text-error">PANIC BUTTON ACTIVE</h3>
-                    <p className="text-sm text-slate-500 font-semibold">Kitchen Emergency Assistant</p>
-                  </div>
-                </div>
-                <button 
-                  onClick={() => { setIsPanicOpen(false); setPanicActive(null); }} 
-                  className="p-1.5 hover:bg-cream-200 rounded-xl transition"
-                >
-                  <X className="w-6 h-6 text-slate-400" />
-                </button>
-              </div>
-
-              {!panicActive ? (
-                <div className="space-y-4">
-                  <p className="text-slate-600 font-medium leading-relaxed">
-                    Did something go wrong? Select an emergency trigger below to get instant recovery instructions:
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <button 
-                      onClick={() => setPanicActive('grease_fire')} 
-                      className="p-4 bg-error-50 text-error-600 font-bold border border-error-100 rounded-2xl text-left hover:bg-error hover:text-white transition"
-                    >
-                      🔥 Grease Fire!
-                    </button>
-                    <button 
-                      onClick={() => setPanicActive('boil_over')} 
-                      className="p-4 bg-primary-50 text-primary-700 font-bold border border-primary-100 rounded-2xl text-left hover:bg-primary hover:text-white transition"
-                    >
-                      💧 Pot Boiling Over
-                    </button>
-                    <button 
-                      onClick={() => setPanicActive('burnt_food')} 
-                      className="p-4 bg-orange-50 text-orange-700 font-bold border border-orange-100 rounded-2xl text-left hover:bg-orange-500 hover:text-white transition"
-                    >
-                      💨 Smoke / Burning
-                    </button>
-                    <button 
-                      onClick={() => setPanicActive('finger_cut')} 
-                      className="p-4 bg-red-50 text-red-700 font-bold border border-red-100 rounded-2xl text-left hover:bg-red-500 hover:text-white transition"
-                    >
-                      🩹 Cut / First Aid
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-4 bg-slate-50 p-5 rounded-2xl border border-slate-200">
-                  <h4 className="font-extrabold text-lg text-slate-800 capitalize">
-                    {panicActive.replace('_', ' ')} Guide:
-                  </h4>
-                  {panicActive === 'grease_fire' && (
-                    <ul className="list-disc pl-5 space-y-2 text-sm text-slate-700 font-semibold">
-                      <li className="text-error font-extrabold">NEVER THROW WATER ON A GREASE FIRE!</li>
-                      <li>Turn off the heat/stove immediately.</li>
-                      <li>Cover the pan with a metal lid or baking sheet to smother flames.</li>
-                      <li>Douse with baking soda or salt if lid is unavailable.</li>
-                    </ul>
-                  )}
-                  {panicActive === 'boil_over' && (
-                    <ul className="list-disc pl-5 space-y-2 text-sm text-slate-700">
-                      <li>Immediately lift the pot off the active hot burner.</li>
-                      <li>Turn down the heat setting to low.</li>
-                      <li>Stir the liquid to cool it down, or place a wooden spoon across the top to keep bubbles down.</li>
-                    </ul>
-                  )}
-                  {panicActive === 'burnt_food' && (
-                    <ul className="list-disc pl-5 space-y-2 text-sm text-slate-700">
-                      <li>Turn off the stove and move pan away.</li>
-                      <li>Do NOT stir! Scraping the burnt bits ruins the top part of the food.</li>
-                      <li>Transfer the unburnt top food to a clean dish.</li>
-                    </ul>
-                  )}
-                  {panicActive === 'finger_cut' && (
-                    <ul className="list-disc pl-5 space-y-2 text-sm text-slate-700">
-                      <li>Apply firm, direct pressure with a clean cloth to stop bleeding.</li>
-                      <li>Raise the cut above heart level if possible.</li>
-                      <li>Clean with mild soap and cold water, then apply a sterile bandage.</li>
-                    </ul>
-                  )}
-                  <Button 
-                    variant="secondary" 
-                    className="w-full mt-4" 
-                    onClick={() => setPanicActive(null)}
-                  >
-                    Go Back to Triggers
-                  </Button>
-                </div>
-              )}
-            </motion.div>
-          </motion.div>
-        )}
-
+        <PanicPanel
+          isOpen={isPanicOpen}
+          onClose={() => setIsPanicOpen(false)}
+        />
         {/* PANEL: Cooking Dictionary */}
         {isDictOpen && (
           <motion.div
@@ -343,8 +244,8 @@ export const Layout = () => {
               className="bg-white w-full max-w-md h-full shadow-soft-lg flex flex-col p-6 space-y-6 overflow-y-auto"
             >
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <BookOpen className="w-6 h-6 text-indigo-500" />
+                <div className="flex items-center gap-2.5">
+                  <BookIcon className="w-6 h-6" />
                   <h3 className="text-xl font-bold text-slate-800">Cooking Dictionary</h3>
                 </div>
                 <button onClick={() => setIsDictOpen(false)} className="p-1.5 hover:bg-cream-200 rounded-xl transition">
@@ -353,14 +254,14 @@ export const Layout = () => {
               </div>
 
               {/* Search input */}
-              <div className="relative">
-                <Search className="w-5 h-5 absolute left-3.5 top-3.5 text-slate-400" />
+              <div className="relative flex items-center">
+                <SearchIcon className="w-[18px] h-[18px] absolute left-3.5 pointer-events-none" />
                 <input
                   type="text"
                   placeholder="Search cooking terms..."
                   value={dictSearch}
                   onChange={(e) => setDictSearch(e.target.value)}
-                  className="w-full pl-11 pr-4 py-3 bg-cream-50 border border-cream-300 rounded-2xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
+                  className="w-full pl-10 pr-4 py-3 bg-[#FFFDF9] border border-[#E5DDD0] rounded-base text-sm font-medium text-slate-800 placeholder-slate-400 shadow-soft-sm focus:outline-none focus:ring-2 focus:ring-[#F97316]/15 focus:border-[#9d4300] transition-all duration-200"
                 />
               </div>
 
@@ -381,50 +282,7 @@ export const Layout = () => {
           </motion.div>
         )}
 
-        {/* PANEL: Saved Recipes */}
-        {isSavedOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          >
-            <motion.div
-              initial={{ scale: 0.95 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0.95 }}
-              className="bg-white rounded-3xl p-6 max-w-md w-full shadow-soft-lg space-y-6"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Heart className="w-6 h-6 text-red-500 fill-red-500/10" />
-                  <h3 className="text-xl font-bold text-slate-800">Saved Recipes</h3>
-                </div>
-                <button onClick={() => setIsSavedOpen(false)} className="p-1.5 hover:bg-cream-200 rounded-xl transition">
-                  <X className="w-5 h-5 text-slate-400" />
-                </button>
-              </div>
 
-              <div className="space-y-3">
-                <Link
-                  to="/recipe"
-                  onClick={() => setIsSavedOpen(false)}
-                  className="flex items-center justify-between p-4 rounded-2xl bg-cream-50 hover:bg-cream-200 border border-cream-200/80 transition-all text-left"
-                >
-                  <div>
-                    <h4 className="font-extrabold text-sm text-slate-800">Golden Honey Salmon</h4>
-                    <p className="text-xs text-slate-400">Prep time: 20 mins | Medium</p>
-                  </div>
-                  <span className="text-xs text-primary font-bold">Open</span>
-                </Link>
-
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center py-6 text-slate-400">
-                  <p className="text-sm">Click the heart on any recipe to save it for quick lookup here!</p>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
 
         {/* PANEL: Kitchen Settings */}
         {isSettingsOpen && (
@@ -441,8 +299,8 @@ export const Layout = () => {
               className="bg-white rounded-3xl p-6 max-w-md w-full shadow-soft-lg space-y-6"
             >
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Settings className="w-6 h-6 text-emerald-500" />
+                <div className="flex items-center gap-2.5">
+                  <GearIcon className="w-6 h-6" />
                   <h3 className="text-xl font-bold text-slate-800">Kitchen Settings</h3>
                 </div>
                 <button onClick={() => setIsSettingsOpen(false)} className="p-1.5 hover:bg-cream-200 rounded-xl transition">
@@ -468,8 +326,8 @@ export const Layout = () => {
                           }
                         }}
                         className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all
-                          ${isSelected 
-                            ? 'border-emerald-500 bg-emerald-50 text-emerald-700' 
+                          ${isSelected
+                            ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
                             : 'border-cream-300 bg-white text-slate-600 hover:bg-cream-50'}`}
                       >
                         {d}

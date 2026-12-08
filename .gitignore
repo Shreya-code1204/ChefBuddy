@@ -1,24 +1,39 @@
-# Dependencies
 node_modules/
-frontend/node_modules/
+**/node_modules/
 
-# Production Build
 dist/
-frontend/dist/
+build/
+**/dist/
 
-# Logs
-*.log
-npm-debug.log*
+.env
+.env.*
+!.env.example
 
-# Editor/OS Files
-.idea/
 .vscode/
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+.idea/
 
-# Local Agent Tooling
-.agents/
+.DS_Store
+Thumbs.db
+
+*.log
+coverage/
+/appx/
+/bin/
+/resources/
+/.agents/
+*.exe
+*.dll
+*.pak
+*.dat
+*.bin
+*.log
+
+vk_swiftshader_icd.json
+
+# Antigravity IDE files
+/Antigravity IDE.VisualElementsManifest.xml
+/LICENSES.chromium.html
+
+# Generated design exports
+/design_base64.txt
+/chefbuddy_source_code_bundle.md

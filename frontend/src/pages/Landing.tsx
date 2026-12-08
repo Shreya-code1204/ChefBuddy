@@ -1,82 +1,140 @@
+import { Show, UserButton as ClerkUserButton, useAuth } from '@clerk/react'
 import { useNavigate } from 'react-router-dom';
-import { ChefHat, Sparkles, Flame, ShieldCheck } from 'lucide-react';
-import { Button } from '../components/ui/Button';
+import { ArrowRight } from 'lucide-react';
+import { Button } from '../components/common/Button';
+import { ChefHatIcon, StarPlannerIcon } from '../components/icons/ChefIcons';
+
+// Clerk v6 replaces SignedIn/SignedOut with <Show>. We define local wrappers to maintain requested JSX structure.
+const SignedIn = ({ children }: { children: React.ReactNode }) => (
+  <Show when="signed-in">{children}</Show>
+);
+
+const SignedOut = ({ children }: { children: React.ReactNode }) => (
+  <Show when="signed-out">{children}</Show>
+);
+
+// Clerk v6 deprecates afterSignOutUrl on UserButton. We filter it out to prevent TS errors.
+const UserButton = (props: { afterSignOutUrl?: string;[key: string]: any }) => {
+  const { afterSignOutUrl, ...rest } = props;
+  return <ClerkUserButton {...rest} />;
+};
 
 export const Landing = () => {
   const navigate = useNavigate();
+  const { isSignedIn } = useAuth();
 
   return (
-    <div className="min-h-screen bg-cream-100 flex flex-col justify-between p-6 relative overflow-hidden">
-      
-      {/* Background blobs for premium glassmorphism/gradient effect */}
-      <div className="absolute top-[-20%] left-[-10%] w-[500px] h-[500px] rounded-full bg-primary-100/40 filter blur-3xl -z-10" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[450px] h-[450px] rounded-full bg-emerald-100/30 filter blur-3xl -z-10" />
+    <div className="min-h-screen bg-[#f9f9ff] flex flex-col justify-between overflow-x-hidden font-sans">
 
-      {/* Top Navbar */}
-      <header className="max-w-6xl mx-auto w-full flex items-center justify-between py-4">
-        <div className="flex items-center gap-2">
-          <div className="p-1.5 bg-primary-50 rounded-xl text-primary">
-            <ChefHat className="w-5 h-5" />
+      {/* 1. Header Navigation Bar */}
+      <header className="w-full bg-white border-b border-slate-100 py-4 px-6 md:px-12 sticky top-0 z-50">
+        <div className="max-w-6xl mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <ChefHatIcon className="w-7 h-7" />
+            <span className="font-extrabold text-lg tracking-tight text-slate-800">ChefBuddy</span>
           </div>
-          <span className="font-extrabold text-lg tracking-tight text-slate-800">ChefBuddy</span>
+
+          <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-slate-600">
+            <button onClick={() => navigate('/dashboard')} className="hover:text-[#F97316] transition">Dashboard</button>
+            <button className="hover:text-[#F97316] transition">Community</button>
+            <button className="hover:text-[#F97316] transition">Saved</button>
+          </nav>
+
+          <div className="flex items-center gap-4">
+            <SignedOut>
+              <button
+                onClick={() => navigate('/sign-in')}
+                className="text-sm font-bold text-slate-600 hover:text-slate-800 transition"
+              >Log In</button>
+              <button
+                onClick={() => navigate('/sign-up')}
+                className="text-sm font-bold text-slate-600 hover:text-slate-800 transition"
+              >
+                Sign Up
+              </button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => navigate('/sign-up')}
+                className="font-bold text-xs"
+              >
+                Get Started
+              </Button>
+            </SignedOut>
+            <SignedIn>
+              <UserButton afterSignOutUrl="/" />
+            </SignedIn>
+          </div>
         </div>
       </header>
 
-      {/* Hero Section */}
-      <main className="max-w-4xl mx-auto w-full flex flex-col items-center text-center my-auto py-12 space-y-8">
-        <div className="inline-flex items-center gap-2 px-4 py-2 bg-primary-50 rounded-full text-primary text-sm font-semibold shadow-soft-sm">
-          <Sparkles className="w-4 h-4" />
-          <span>AI-Powered Cooking Assistant</span>
+      {/* 2. Hero Section */}
+      <main className="max-w-6xl mx-auto w-full px-6 md:px-12 py-12 md:py-20 my-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+
+        {/* Left Side: Copywriting Content */}
+        <div className="lg:col-span-6 flex flex-col items-start text-left space-y-6 md:space-y-8">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-orange-50/80 border border-orange-200/50 rounded-full text-[#9d4300] text-xs font-bold shadow-soft-sm">
+            <StarPlannerIcon className="w-4 h-4" /> Meet your new AI cooking coach
+          </div>
+
+          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-slate-800 tracking-tight leading-none">
+            Cook with <span className="text-[#F97316]">Confidence.</span>
+          </h1>
+
+          <p className="text-base sm:text-lg text-slate-500 font-medium leading-relaxed max-w-lg">
+            Turn kitchen panic into culinary success. ChefBuddy guides beginners step-by-step with real-time AI assistance, personalized planning, and stress-free recipes.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-4 w-full sm:w-auto">
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => navigate(isSignedIn ? '/dashboard' : '/sign-up')}
+              className="font-bold text-sm bg-[#F97316] hover:bg-[#ea580c] text-white"
+              rightIcon={<ArrowRight className="w-4 h-4" />}
+            >
+              Start Cooking Free
+            </Button>
+
+            <Button
+              variant="secondary"
+              size="lg"
+              className="font-bold text-sm"
+            >
+              See how it works
+            </Button>
+          </div>
         </div>
 
-        <h1 className="text-5xl sm:text-6xl font-black text-slate-800 tracking-tight leading-none max-w-2xl">
-          Cook with confidence, coached by <span className="text-primary">AI</span>.
-        </h1>
-
-        <p className="text-lg sm:text-xl text-slate-500 font-medium leading-relaxed max-w-xl">
-          ChefBuddy is your personalized cooking companion. Avoid burnt meals, manage recipes, and recover from kitchen accidents in real-time.
-        </p>
-
-        <div className="pt-4">
-          <Button 
-            variant="primary" 
-            size="lg" 
-            onClick={() => navigate('/dashboard')}
-            rightIcon={<Flame className="w-5 h-5 fill-white/20" />}
-          >
-            Enter Kitchen Dashboard
-          </Button>
-        </div>
-
-        {/* Feature Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-16 w-full max-w-3xl">
-          <div className="bg-white/80 backdrop-blur border border-cream-200/60 rounded-2xl p-5 shadow-soft-sm space-y-2 text-left">
-            <h3 className="font-extrabold text-slate-800 text-base">🤖 AI Cooking Coach</h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Step-by-step interactive guidance custom-tailored to your kitchen appliances.
-            </p>
-          </div>
-          <div className="bg-white/80 backdrop-blur border border-cream-200/60 rounded-2xl p-5 shadow-soft-sm space-y-2 text-left">
-            <h3 className="font-extrabold text-slate-800 text-base">🚨 Real-time Emergency Help</h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Activate Panic Mode for immediate, stress-free instructions during boiling or smoke incidents.
-            </p>
-          </div>
-          <div className="bg-white/80 backdrop-blur border border-cream-200/60 rounded-2xl p-5 shadow-soft-sm space-y-2 text-left">
-            <h3 className="font-extrabold text-slate-800 text-base">📅 Instant Meal Planner</h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Answer a few questions and generate a full calendar plan for your weekly meals.
-            </p>
+        {/* Right Side: Visual Image */}
+        <div className="lg:col-span-6 flex justify-center w-full">
+          <div className="relative w-full max-w-[500px] lg:max-w-none">
+            <img
+              src="/landing_hero.png"
+              alt="Kitchen with ChefBuddy app on tablet"
+              className="w-full h-auto object-cover rounded-[32px] shadow-soft-lg border border-[#E5E7EB]"
+            />
           </div>
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="max-w-6xl mx-auto w-full text-center text-xs text-slate-400 py-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-cream-200/20">
-        <span>ChefBuddy &copy; 2026. All rights reserved.</span>
-        <div className="flex items-center gap-1 text-slate-400 font-semibold">
-          <ShieldCheck className="w-4 h-4 text-emerald-500" />
-          <span>Beginner-Safe Interface Guaranteed</span>
+      {/* 3. Footer Bar */}
+      <footer className="w-full bg-[#FAF5EC] border-t border-[#EAE5DC]/30 py-8 px-6 md:px-12 text-sm text-slate-500">
+        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-2">
+            <ChefHatIcon className="w-6 h-6" />
+            <span className="font-extrabold text-base tracking-tight text-slate-800">ChefBuddy</span>
+          </div>
+
+          <div className="flex items-center gap-8 text-xs font-semibold text-slate-500">
+            <button className="hover:text-slate-800 transition">Brand Info</button>
+            <button className="hover:text-slate-800 transition">Useful Links</button>
+            <button className="hover:text-slate-800 transition">Social</button>
+          </div>
+
+          <span className="text-xs text-slate-400">
+            &copy; 2024 ChefBuddy. Cook with Confidence.
+          </span>
         </div>
       </footer>
 

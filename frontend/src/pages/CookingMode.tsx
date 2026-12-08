@@ -1,40 +1,51 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Flame, 
-  ChevronLeft, 
-  ChevronRight, 
-  CheckCircle2, 
-  RotateCcw,
-  AlertOctagon,
-  X,
-  ShieldCheck,
-  Zap
+import { motion } from 'framer-motion';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Mic,
+  MicOff,
+  Volume2,
+  Star,
+  Camera,
+  LayoutGrid,
 } from 'lucide-react';
-import { Button } from '../components/ui/Button';
-import { Card } from '../components/ui/Card';
+import {
+  AlertIcon,
+  ClockIcon,
+  FlameIcon,
+  HeartIcon,
+  ChefHatIcon,
+  LightbulbIcon,
+} from '../components/icons/ChefIcons';
+import { Button, Card } from '../components/common';
+import { PanicPanel } from '../components/ui/PanicPanel';
 
 const STEPS = [
   {
     title: 'Prep & Seasoning',
     desc: 'Pat the salmon fillets dry with paper towels. Generously season both sides with a pinch of salt and black pepper.',
-    tip: '💡 Drying the skin helps get a much crispier sear and prevents it from sticking to the pan.',
+    tip: 'Drying the skin helps get a much crispier sear and prevents it from sticking to the pan.',
+    duration: 120,
   },
   {
     title: 'Searing the Skin',
     desc: 'Heat olive oil in a skillet over medium-high heat. Once hot, place the salmon fillets skin-side down. Sear for 4-5 minutes without moving them.',
-    tip: '💡 Press down gently with a spatula during the first 30 seconds to prevent the fillet from curling up.',
+    tip: 'Press down gently with a spatula during the first 30 seconds to prevent the fillet from curling up.',
+    duration: 300,
   },
   {
     title: 'Flipping & Flavor Glaze',
     desc: 'Flip the salmon carefully. Reduce the stove heat to medium. Add the minced garlic, soy sauce, fresh lemon juice, and honey around the salmon in the pan.',
-    tip: '🔥 Lower the heat to medium so the honey glaze caramelizes instead of burning.',
+    tip: 'Lower the heat to medium so the honey glaze caramelizes instead of burning.',
+    duration: 180,
   },
   {
     title: 'Basting & Completion',
     desc: 'Spoon the bubbling honey garlic glaze over the top of the salmon fillets continuously for 3-4 minutes, until the salmon is cooked through and flaky.',
-    tip: '💡 Basting keeps the fish moist and ensures the glaze is fully infused on all sides.',
+    tip: 'Basting keeps the fish moist and ensures the glaze is fully infused on all sides.',
+    duration: 240,
   },
 ];
 
@@ -42,8 +53,8 @@ export const CookingMode = () => {
   const navigate = useNavigate();
   const [currentStep, setCurrentStep] = useState(0);
   const [isFinished, setIsFinished] = useState(false);
-  const [isLocalPanicOpen, setIsLocalPanicOpen] = useState(false);
-  const [selectedEmergency, setSelectedEmergency] = useState<string | null>(null);
+  const [isPanicOpen, setIsPanicOpen] = useState(false);
+  const [isVoiceListening, setIsVoiceListening] = useState(false);
 
   const handleNext = () => {
     if (currentStep < STEPS.length - 1) {
@@ -59,267 +70,224 @@ export const CookingMode = () => {
     }
   };
 
-  const handleRestart = () => {
-    setCurrentStep(0);
-    setIsFinished(false);
-  };
-
   const progressPercentage = ((currentStep + 1) / STEPS.length) * 100;
 
   return (
-    <div className="max-w-4xl mx-auto space-y-12 py-10 px-4 md:px-8">
-      
-      {/* Top Header bar with large spacing */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-6 pb-6 border-b border-cream-200/60">
-        <div className="flex items-center gap-4">
-          <button 
-            onClick={() => navigate('/recipe')}
-            className="flex items-center justify-center p-3 rounded-2xl bg-white border border-cream-300 hover:bg-cream-50 text-slate-500 hover:text-slate-800 transition shadow-soft-sm group"
-          >
-            <ChevronLeft className="w-5 h-5 group-hover:-translate-x-0.5 transition-transform" />
-          </button>
-          <div className="space-y-0.5">
-            <span className="text-xs uppercase font-extrabold tracking-wider text-slate-400">Honey Garlic Salmon</span>
-            <h2 className="text-xl font-black text-slate-800">Active Cook Session</h2>
-          </div>
-        </div>
+    <div className="h-screen w-full bg-[#f9f9ff] flex flex-col justify-between overflow-hidden p-6 md:p-3xl select-none">
 
-        {/* Local prominent Panic Button */}
-        <motion.button
-          whileHover={{ scale: 1.03 }}
-          whileTap={{ scale: 0.97 }}
-          onClick={() => setIsLocalPanicOpen(true)}
-          className="flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-2xl bg-error text-white font-extrabold text-sm shadow-soft-md shadow-error-500/10 cursor-pointer animate-pulse shrink-0"
+      {/* 1. Top Header Bar with Panic Button & Back */}
+      <header className="flex items-center justify-between gap-4 shrink-0 max-w-6xl mx-auto w-full">
+        <button
+          onClick={() => navigate('/recipe')}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-base bg-white border border-[#E5E7EB] hover:bg-slate-50 text-slate-600 font-semibold text-sm transition shadow-soft-sm cursor-pointer"
         >
-          <AlertOctagon className="w-5 h-5 fill-white/10" />
-          EMERGENCY PANIC BUTTON
-        </motion.button>
-      </div>
+          <ChevronLeft className="w-5 h-5 text-slate-500" />
+          <span>Exit Cooking Mode</span>
+        </button>
 
-      {isFinished ? (
-        <Card className="text-center p-12 md:p-16 space-y-8 bg-white border-2 border-emerald-100 shadow-soft-lg rounded-3xl">
-          <div className="inline-flex items-center justify-center p-6 bg-emerald-50 text-emerald-600 rounded-full animate-bounce">
-            <CheckCircle2 className="w-16 h-16 stroke-[1.5]" />
-          </div>
-          
-          <div className="space-y-3">
-            <h3 className="text-4xl font-black text-slate-800 tracking-tight">Magnificent Job! 🏆</h3>
-            <p className="text-lg text-slate-500 font-medium max-w-lg mx-auto leading-relaxed">
-              You completed cooking the Golden Honey Garlic Salmon successfully and without any kitchen emergencies.
-            </p>
-          </div>
+        <div className="flex items-center gap-4">
+          {/* Voice Assistant Toggle */}
+          <button
+            onClick={() => setIsVoiceListening(!isVoiceListening)}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-base font-semibold text-xs border transition-all cursor-pointer ${isVoiceListening
+              ? 'bg-orange-50 border-[#F97316] text-[#9d4300]'
+              : 'bg-white border-[#E5E7EB] text-slate-500 hover:bg-slate-50'
+              }`}
+          >
+            {isVoiceListening ? <Volume2 className="w-4 h-4 text-[#F97316] animate-pulse" /> : <Mic className="w-4 h-4" />}
+            <span>{isVoiceListening ? 'Voice Assistant Active' : 'Enable Voice'}</span>
+          </button>
 
-          <div className="flex flex-col sm:flex-row gap-4 justify-center pt-6 max-w-sm mx-auto">
-            <Button variant="primary" size="lg" className="w-full" onClick={() => navigate('/dashboard')} rightIcon={<ChevronRight className="w-5 h-5" />}>
-              Go to Dashboard
-            </Button>
-            <Button variant="outline" size="lg" className="w-full" onClick={handleRestart} leftIcon={<RotateCcw className="w-5 h-5" />}>
-              Cook Again
-            </Button>
-          </div>
-        </Card>
-      ) : (
-        <div className="space-y-8">
-          
-          {/* Progress Indicator */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between text-sm font-bold uppercase tracking-widest text-slate-400">
-              <span>Cooking progress</span>
-              <span>Step {currentStep + 1} of {STEPS.length}</span>
-            </div>
-            <div className="h-4 w-full bg-cream-300 rounded-full overflow-hidden shadow-inner p-0.5">
-              <div 
-                className="h-full bg-primary transition-all duration-300 rounded-full shadow-soft-sm" 
-                style={{ width: `${progressPercentage}%` }}
-              />
-            </div>
-          </div>
+          {/* Panic Button */}
+          <Button
+            variant="panic"
+            size="md"
+            onClick={() => setIsPanicOpen(true)}
+            leftIcon={<AlertIcon className="w-5 h-5" />}
+          >
+            PANIC MODE
+          </Button>
+        </div>
+      </header>
 
-          {/* Giant visual card - very readable, lots of whitespace */}
-          <Card className="p-8 md:p-12 bg-white border border-cream-200/80 rounded-[32px] shadow-soft-md space-y-10 relative overflow-hidden">
-            {/* Top corner detail */}
-            <div className="absolute top-0 right-0 w-32 h-32 bg-primary-50/50 rounded-bl-[120px] flex items-center justify-center text-primary-400 pl-8 pb-8">
-              <Flame className="w-10 h-10 opacity-30" />
+      {/* 2. Main Centered No-Scroll Section */}
+      <main className="flex-1 my-auto max-w-4xl w-full mx-auto flex flex-col justify-center items-center gap-8">
+        {isFinished ? (
+          <div className="flex flex-col items-center text-center space-y-6 max-w-xl w-full p-4">
+
+            {/* Celebration Green Badge */}
+            <div className="w-16 h-16 rounded-full bg-[#22C55E] flex items-center justify-center text-white shadow-soft-md animate-bounce">
+              <Star className="w-8 h-8 fill-white text-white" />
             </div>
 
-            <div className="space-y-6">
-              <span className="inline-flex items-center gap-1.5 text-xs uppercase font-extrabold tracking-widest text-primary px-4 py-1.5 rounded-full bg-primary-50">
-                <Zap className="w-3.5 h-3.5 fill-primary/10" />
-                {STEPS[currentStep].title}
-              </span>
-              <h3 className="text-3xl md:text-4xl font-black text-slate-800 tracking-tight leading-tight">
-                {STEPS[currentStep].title}
-              </h3>
-              
-              {/* Giant Instruction Text */}
-              <p className="text-xl md:text-2xl text-slate-600 font-semibold leading-relaxed pt-2 max-w-3xl">
-                {STEPS[currentStep].desc}
+            <div className="space-y-1">
+              <h2 className="text-3xl sm:text-4xl font-black text-slate-800 tracking-tight">You did it!</h2>
+              <p className="text-body-md text-slate-500 font-semibold leading-relaxed">
+                It looks delicious.
               </p>
             </div>
 
-            {/* Expanded tip box */}
-            <div className="p-5 md:p-6 rounded-2xl bg-cream-50 border border-cream-200 text-sm md:text-base font-semibold text-slate-500 leading-relaxed shadow-soft-sm">
-              {STEPS[currentStep].tip}
+            {/* Snap & Share Card */}
+            <Card padding="lg" hoverable className="w-full max-w-md bg-white border border-[#E5E7EB] hover:bg-slate-50 transition flex flex-col items-center justify-center p-6 gap-2">
+              <div className="p-3.5 bg-[#e7eefe]/50 rounded-full text-indigo-600">
+                <Camera className="w-6 h-6 text-[#9d4300]" />
+              </div>
+              <span className="font-extrabold text-slate-800 text-sm">Snap and Share</span>
+              <span className="text-xs text-slate-400">Capture your culinary masterpiece</span>
+            </Card>
+
+            {/* Chef Stats Badges */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-md">
+              {/* Badge 1: Beginner Chef */}
+              <Card padding="md" className="flex flex-col items-center justify-center text-center gap-1.5 bg-[#e7eefe]/10 border border-[#E5E7EB]">
+                <ChefHatIcon className="w-7 h-7" />
+                <span className="text-xs font-bold text-slate-800">Beginner Chef</span>
+                <span className="text-[10px] text-slate-400 font-semibold">Level 2 Reached!</span>
+                <div className="w-full bg-slate-200 h-1.5 rounded-full mt-1.5 overflow-hidden">
+                  <div className="bg-[#9d4300] h-full w-[65%]" />
+                </div>
+              </Card>
+
+              {/* Badge 2: Time Spent */}
+              <Card padding="md" className="flex flex-col items-center justify-center text-center gap-1.5 border border-[#E5E7EB]">
+                <ClockIcon className="w-6 h-6" />
+                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Time Spent</span>
+                <span className="text-lg font-black text-slate-800">45m</span>
+              </Card>
+
+              {/* Badge 3: New Skill */}
+              <Card padding="md" className="flex flex-col items-center justify-center text-center gap-1.5 border border-[#E5E7EB]">
+                <FlameIcon className="w-6 h-6" />
+                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">New Skill</span>
+                <span className="text-xs font-bold text-slate-800">Sautéing</span>
+              </Card>
             </div>
 
-            {/* Giant Navigation Buttons */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pt-6 border-t border-cream-100">
+            {/* Actions Panel */}
+            <div className="flex flex-col gap-3 w-full max-w-md pt-2">
+              <Button
+                variant="primary"
+                size="lg"
+                onClick={() => navigate('/dashboard')}
+                className="font-bold text-sm bg-[#F97316] hover:bg-[#ea580c] text-white flex items-center justify-center gap-2"
+                leftIcon={<HeartIcon className="w-5 h-5" filled={false} />}
+              >
+                Save to Favorites
+              </Button>
+
               <Button
                 variant="secondary"
                 size="lg"
-                onClick={handlePrev}
-                disabled={currentStep === 0}
-                className="py-4 px-8 text-base shadow-soft-sm"
-                leftIcon={<ChevronLeft className="w-5 h-5" />}
+                onClick={() => navigate('/dashboard')}
+                className="font-bold text-sm w-full"
+                leftIcon={<LayoutGrid className="w-4 h-4" />}
               >
-                Previous Step
-              </Button>
-
-              <Button
-                variant={currentStep === STEPS.length - 1 ? 'success' : 'primary'}
-                size="lg"
-                onClick={handleNext}
-                className="py-4 px-8 text-base shadow-soft-sm"
-                rightIcon={<ChevronRight className="w-5 h-5" />}
-              >
-                {currentStep === STEPS.length - 1 ? 'Finish & Serve' : 'Next Step'}
+                Back to Dashboard
               </Button>
             </div>
-          </Card>
+          </div>
+        ) : (
+          <div className="w-full space-y-8">
 
-        </div>
-      )}
-
-      {/* Local Panic Modal Overlay */}
-      <AnimatePresence>
-        {isLocalPanicOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          >
-            <motion.div
-              initial={{ scale: 0.95, y: 15 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.95, y: 15 }}
-              className="bg-white border-4 border-error rounded-3xl p-6 md:p-8 max-w-xl w-full shadow-soft-lg space-y-6"
-            >
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-3 bg-error-50 text-error rounded-2xl animate-bounce">
-                    <AlertOctagon className="w-8 h-8" />
-                  </div>
-                  <div>
-                    <h3 className="text-2xl font-black text-error">PANIC ASSISTANCE</h3>
-                    <p className="text-sm text-slate-500 font-semibold">Immediate recovery guidelines</p>
-                  </div>
-                </div>
-                <button 
-                  onClick={() => { setIsLocalPanicOpen(false); setSelectedEmergency(null); }} 
-                  className="p-2 hover:bg-cream-200 rounded-xl transition"
-                >
-                  <X className="w-6 h-6 text-slate-400" />
-                </button>
+            {/* Thick 8px Primary Orange Progress Bar */}
+            <div className="space-y-2 w-full">
+              <div className="flex items-center justify-between text-label-sm font-bold uppercase tracking-wider text-slate-400">
+                <span>Cooking Step {currentStep + 1} of {STEPS.length}</span>
+                <span>{Math.round(progressPercentage)}% Completed</span>
               </div>
 
-              {!selectedEmergency ? (
-                <div className="space-y-4">
-                  <p className="text-slate-600 font-semibold leading-relaxed">
-                    Select your kitchen emergency below for stress-free guide steps:
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                    <button 
-                      onClick={() => setSelectedEmergency('grease_fire')} 
-                      className="p-5 bg-error-50 hover:bg-error border border-error-100 hover:text-white rounded-2xl text-left transition shadow-soft-sm text-error font-extrabold text-base flex flex-col justify-between h-28"
-                    >
-                      <span className="text-2xl">🔥</span>
-                      <span>Grease Fire!</span>
-                    </button>
-                    <button 
-                      onClick={() => setSelectedEmergency('boil_over')} 
-                      className="p-5 bg-primary-50 hover:bg-primary border border-primary-100 hover:text-white rounded-2xl text-left transition shadow-soft-sm text-primary font-extrabold text-base flex flex-col justify-between h-28"
-                    >
-                      <span className="text-2xl">💧</span>
-                      <span>Pot Boiling Over</span>
-                    </button>
-                    <button 
-                      onClick={() => setSelectedEmergency('smoke')} 
-                      className="p-5 bg-orange-50 hover:bg-orange-500 hover:text-white border border-orange-100 rounded-2xl text-left transition shadow-soft-sm text-orange-700 font-extrabold text-base flex flex-col justify-between h-28"
-                    >
-                      <span className="text-2xl">💨</span>
-                      <span>Smoke & Burning</span>
-                    </button>
-                    <button 
-                      onClick={() => setSelectedEmergency('cut')} 
-                      className="p-5 bg-red-50 hover:bg-red-500 hover:text-white border border-red-100 rounded-2xl text-left transition shadow-soft-sm text-red-700 font-extrabold text-base flex flex-col justify-between h-28"
-                    >
-                      <span className="text-2xl">🩹</span>
-                      <span>Cut / First Aid</span>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-5 bg-slate-50 p-6 rounded-2xl border border-slate-200">
-                  <h4 className="font-extrabold text-lg text-slate-800 capitalize flex items-center gap-2">
-                    {selectedEmergency.replace('_', ' ')} Guide:
-                  </h4>
-                  
-                  {selectedEmergency === 'grease_fire' && (
-                    <ul className="list-disc pl-5 space-y-3 text-sm md:text-base text-slate-700 font-semibold leading-relaxed">
-                      <li className="text-error font-extrabold">🚨 DO NOT USE WATER! Water causes grease fires to explode.</li>
-                      <li>Turn off the stove burner immediately.</li>
-                      <li>Smother the flames by sliding a metal pan lid or baking sheet over it.</li>
-                      <li>Dump a large amount of baking soda or salt on it if lid is unavailable.</li>
-                    </ul>
-                  )}
-                  {selectedEmergency === 'boil_over' && (
-                    <ul className="list-disc pl-5 space-y-3 text-sm md:text-base text-slate-700 font-semibold leading-relaxed">
-                      <li>Remove the pot from the active hot stove eye immediately.</li>
-                      <li>Turn off the heat burner.</li>
-                      <li>Lay a wooden spoon flat across the top of the boiling pot to break surface bubbles.</li>
-                    </ul>
-                  )}
-                  {selectedEmergency === 'smoke' && (
-                    <ul className="list-disc pl-5 space-y-3 text-sm md:text-base text-slate-700 font-semibold leading-relaxed">
-                      <li>Turn off the heat source immediately.</li>
-                      <li>Move the pan/pot to a cool, heat-safe surface.</li>
-                      <li>Open windows and turn on the kitchen ventilation fan.</li>
-                      <li>Do not stir the contents to avoid mixing burnt flavors.</li>
-                    </ul>
-                  )}
-                  {selectedEmergency === 'cut' && (
-                    <ul className="list-disc pl-5 space-y-3 text-sm md:text-base text-slate-700 font-semibold leading-relaxed">
-                      <li>Hold pressure directly on the cut with a clean cloth or napkin.</li>
-                      <li>Raise your hand above your heart to slow down the bleeding.</li>
-                      <li>Rinse with cold water, apply disinfectant, and wrap with a bandage.</li>
-                    </ul>
-                  )}
+              <div className="w-full bg-slate-200 rounded-full h-[8px] overflow-hidden">
+                <motion.div
+                  className="bg-[#F97316] h-[8px] rounded-full"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${progressPercentage}%` }}
+                  transition={{ duration: 0.4, ease: 'easeOut' }}
+                />
+              </div>
+            </div>
 
-                  <div className="flex gap-3 pt-2">
-                    <Button 
-                      variant="secondary" 
-                      className="w-full py-3" 
-                      onClick={() => setSelectedEmergency(null)}
-                    >
-                      Back to Emergencies
-                    </Button>
-                    <Button 
-                      variant="success"
-                      className="w-full py-3" 
-                      leftIcon={<ShieldCheck className="w-4 h-4" />}
-                      onClick={() => { setIsLocalPanicOpen(false); setSelectedEmergency(null); }}
-                    >
-                      Under Control
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </motion.div>
-          </motion.div>
+            {/* Instruction Card - Centered No-Scroll Layout */}
+            <Card padding="xl" className="w-full space-y-6 bg-white border border-[#E5E7EB] shadow-soft-lg flex flex-col justify-between">
+
+              {/* Step Header Badge */}
+              <div className="flex items-center justify-between">
+                <span className="px-4 py-1.5 rounded-full bg-orange-50 text-[#9d4300] text-label-sm font-bold border border-orange-200/50">
+                  Step {currentStep + 1}: {STEPS[currentStep].title}
+                </span>
+
+                {/* Voice Listener Button - Pulsating Circular Design */}
+                <motion.button
+                  whileHover={{ scale: 1.1 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => setIsVoiceListening(!isVoiceListening)}
+                  className={`w-16 h-16 rounded-full flex items-center justify-center text-white shadow-soft-md cursor-pointer transition-all duration-300 ${isVoiceListening
+                    ? 'bg-[#F97316] animate-pulse ring-4 ring-[#F97316]/30'
+                    : 'bg-slate-800 hover:bg-[#F97316]'
+                    }`}
+                  title="Toggle Voice Control"
+                >
+                  {isVoiceListening ? (
+                    <Mic className="w-8 h-8 text-white animate-bounce" />
+                  ) : (
+                    <MicOff className="w-7 h-7 text-white/80" />
+                  )}
+                </motion.button>
+              </div>
+
+              {/* Instruction Text using cooking-step-mobile scale (32px) */}
+              <div className="py-4 space-y-4">
+                <h3 className="text-cooking-step-mobile text-slate-800 font-extrabold tracking-tight leading-[40px] text-center sm:text-left">
+                  {STEPS[currentStep].desc}
+                </h3>
+              </div>
+
+              {/* Chef Tip Box */}
+              <div className="p-5 rounded-base bg-cream-50 border border-cream-200 text-body-md font-medium text-slate-600 leading-relaxed flex items-start gap-3">
+                <LightbulbIcon className="w-5 h-5 shrink-0 mt-0.5" />
+                <span>{STEPS[currentStep].tip}</span>
+              </div>
+            </Card>
+
+          </div>
         )}
-      </AnimatePresence>
+
+      </main>
+
+      {/* 3. Bottom Controls Bar */}
+      {!isFinished && (
+        <footer className="flex items-center justify-between gap-6 shrink-0 max-w-4xl mx-auto w-full pt-4">
+          <Button
+            variant="secondary"
+            size="lg"
+            onClick={handlePrev}
+            disabled={currentStep === 0}
+            className="flex-1 py-4 text-label-md font-bold uppercase tracking-wider"
+            leftIcon={<ChevronLeft className="w-6 h-6" />}
+          >
+            Previous Step
+          </Button>
+
+          <Button
+            variant={currentStep === STEPS.length - 1 ? 'primary' : 'primary'}
+            size="lg"
+            onClick={handleNext}
+            className="flex-1 py-4 text-label-md font-bold uppercase tracking-wider bg-[#F97316] hover:bg-[#ea580c] text-white"
+            rightIcon={<ChevronRight className="w-6 h-6" />}
+          >
+            {currentStep === STEPS.length - 1 ? 'Finish & Serve' : 'Next Step'}
+          </Button>
+        </footer>
+      )}
+
+      {/* Panic Panel Overlay */}
+      <PanicPanel
+        isOpen={isPanicOpen}
+        onClose={() => setIsPanicOpen(false)}
+        currentStepText={STEPS[currentStep]?.title}
+      />
 
     </div>
   );
 };
+
+export default CookingMode;

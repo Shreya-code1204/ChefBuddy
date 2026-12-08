@@ -36,11 +36,11 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
                 ? descriptionId
                 : undefined
             }
-            className={`w-full px-4 py-3 bg-white border rounded-2xl text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 transition-all duration-200 disabled:opacity-50 disabled:bg-slate-50 disabled:pointer-events-none
+            className={`w-full px-4 py-3 bg-[#FFFDF9] border rounded-base text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 transition-all duration-200 disabled:opacity-50 disabled:bg-slate-50 disabled:pointer-events-none
               ${
                 error
-                  ? 'border-error-500 focus:border-error-600 focus:ring-error-500/25'
-                  : 'border-cream-300 focus:border-primary-500 focus:ring-primary-500/25 shadow-soft-sm'
+                  ? 'border-error focus:border-error focus:ring-error/20'
+                  : 'border-[#E5DDD0] focus:border-[#9d4300] focus:ring-[#F97316]/15 shadow-soft-sm'
               }
               ${className}`}
             {...props}

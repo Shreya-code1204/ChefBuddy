@@ -5,6 +5,7 @@ import { recipeRouter } from './routes/recipeRoutes';
 import { panicRouter } from './routes/panicRoutes';
 import { measurementRouter } from './routes/measurementRoutes';
 import { settingsRouter } from './routes/settingsRoutes';
+import { plannerRouter } from './routes/plannerRoutes';
 
 // Load environment variables
 dotenv.config();
@@ -34,6 +35,7 @@ app.use('/api/recipe', recipeRouter);
 app.use('/api/panic', panicRouter);
 app.use('/api/measurement', measurementRouter);
 app.use('/api/settings', settingsRouter);
+app.use('/api/planner', plannerRouter);
 
 // Global Error Handler
 app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
