@@ -323,7 +323,6 @@ export const Dashboard = () => {
   const [leftoverPopupStep, setLeftoverPopupStep] = useState<'closed' | 'ask' | 'input'>('closed');
   const [leftoverIngredients, setLeftoverIngredients] = useState<string[]>([]);
   const [leftoverInput, setLeftoverInput] = useState('');
-  const [lastPromptedQuery, setLastPromptedQuery] = useState('');
 
   // Recipe bookmark states
   const [bookmarkedRecipes, setBookmarkedRecipes] = useState<Record<string, boolean>>({
@@ -338,7 +337,6 @@ export const Dashboard = () => {
       if (!trimmed) {
         setSupabaseResults([]);
         setLeftoverPopupStep('closed');
-        setLastPromptedQuery('');
         return;
       }
 
@@ -354,16 +352,10 @@ export const Dashboard = () => {
       } finally {
         setIsSearching(false);
       }
-
-      // Open the "Want to make from leftovers?" pop-up once per new craving query
-      if (trimmed.toLowerCase() !== lastPromptedQuery.toLowerCase()) {
-        setLastPromptedQuery(trimmed);
-        setLeftoverPopupStep('ask');
-      }
     };
 
     performSearch();
-  }, [debouncedQuery, getToken, lastPromptedQuery]);
+  }, [debouncedQuery, getToken]);
 
   const [savedRecipeIds, setSavedRecipeIds] = useState<Set<string>>(new Set());
 
@@ -523,7 +515,6 @@ export const Dashboard = () => {
     e.preventDefault();
     const trimmed = searchQuery.trim();
     if (!trimmed) return;
-    setLastPromptedQuery(trimmed);
     setLeftoverPopupStep('ask');
   };
 
@@ -613,7 +604,6 @@ export const Dashboard = () => {
               type="button"
               onClick={() => {
                 setLeftoverIngredients([]);
-                setLastPromptedQuery('');
                 setSearchQuery(tag);
               }}
               className="px-3.5 py-1.5 rounded-full border border-slate-100 bg-white hover:bg-slate-50 transition shadow-soft-sm cursor-pointer"
