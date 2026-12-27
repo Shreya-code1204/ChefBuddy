@@ -1,8 +1,12 @@
 import { Router } from 'express';
 import { generate, substitute } from '../controllers/recipeController';
+import { searchOnlineRecipes } from '../controllers/recipeSearchController';
 import { discoverRecipes } from '../services/geminiService';
 
 export const recipeRouter = Router();
+
+// Live online recipe + leftover search (Spoonacular -> TheMealDB -> Catalog -> Gemini)
+recipeRouter.get('/search', searchOnlineRecipes);
 
 // Existing discovery route for the conversational UI
 recipeRouter.post('/discover', async (req, res, next) => {

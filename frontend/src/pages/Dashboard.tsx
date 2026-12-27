@@ -23,10 +23,14 @@ import {
 import { Button, Card } from '../components/common';
 import type { PlannerRecipe } from '../hooks/usePlannerSuggest';
 
+const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5000';
+
 interface CatalogRecipe extends PlannerRecipe {
   price: string;
   difficulty: string;
   keywords: string[];
+  matchedLeftovers?: string[];
+  source?: string;
 }
 
 const DISH_CATALOG: CatalogRecipe[] = [
@@ -281,6 +285,13 @@ const DISH_CATALOG: CatalogRecipe[] = [
   },
 ];
 
+const LEFTOVER_SYNONYMS: Record<string, string[]> = {
+  chocolate: ['chocolate', 'cocoa', 'choco', 'nutella', 'ganache'],
+  cream: ['cream', 'heavy cream', 'whipped cream', 'whipping cream', 'fresh cream', 'sour cream'],
+  milk: ['milk', 'buttermilk', 'condensed milk', 'evaporated milk'],
+  cheese: ['cheese', 'parmesan', 'mozzarella', 'cheddar', 'feta', 'ricotta', 'cream cheese'],
+};
+
 function getMatchedLeftovers(recipe: CatalogRecipe, leftovers: string[]): string[] {
   if (leftovers.length === 0) return [];
   const ingredientNames = recipe.ingredients.map((i) => i.name.toLowerCase());
@@ -289,10 +300,16 @@ function getMatchedLeftovers(recipe: CatalogRecipe, leftovers: string[]): string
   return leftovers.filter((leftover) => {
     const q = leftover.toLowerCase().trim();
     if (!q) return false;
-    return (
-      ingredientNames.some((name) => name.includes(q) || q.includes(name)) ||
-      titleLower.includes(q)
-    );
+    const terms = LEFTOVER_SYNONYMS[q] ?? [q];
+    return terms.some((term) => {
+      if (q === 'butter' && !ingredientNames.some((n) => /\bbutter\b/.test(n)) && !/\bbutter\b/.test(titleLower)) {
+        return false;
+      }
+      return (
+        ingredientNames.some((name) => name.includes(term) || term.includes(name)) ||
+        titleLower.includes(term)
+      );
+    });
   });
 }
 
@@ -317,7 +334,9 @@ export const Dashboard = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedQuery = useDebouncedValue(searchQuery, 350);
   const [supabaseResults, setSupabaseResults] = useState<any[]>([]);
+  const [onlineResults, setOnlineResults] = useState<CatalogRecipe[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   // Leftover pop-up & ingredients state
   const [leftoverPopupStep, setLeftoverPopupStep] = useState<'closed' | 'ask' | 'input'>('closed');
@@ -331,31 +350,81 @@ export const Dashboard = () => {
     chicken: false,
   });
 
+  const leftoverKey = leftoverIngredients.join(',');
+
   useEffect(() => {
+    const trimmed = debouncedQuery.trim();
+    if (!trimmed) {
+      setSupabaseResults([]);
+      setOnlineResults([]);
+      setLeftoverPopupStep('closed');
+      return;
+    }
+
+    const controller = new AbortController();
+
     const performSearch = async () => {
-      const trimmed = debouncedQuery.trim();
-      if (!trimmed) {
-        setSupabaseResults([]);
-        setLeftoverPopupStep('closed');
-        return;
+      setIsSearching(true);
+      const params = new URLSearchParams({ query: trimmed, number: '12' });
+      if (leftoverKey) {
+        params.set('ingredients', leftoverKey);
       }
 
-      setIsSearching(true);
-      try {
-        const token = await getToken();
-        const client = getSupabaseClient(token);
-        const results = await searchRecipes(client, trimmed);
-        setSupabaseResults(results || []);
-      } catch (err) {
-        console.error('Error searching recipes:', err);
-        setSupabaseResults([]);
-      } finally {
-        setIsSearching(false);
+      const [onlineSettled, supabaseSettled] = await Promise.allSettled([
+        fetch(`${API_BASE_URL}/api/recipes/search?${params}`, { signal: controller.signal })
+          .then(async (res) => {
+            if (!res.ok) throw new Error(`Recipe search HTTP ${res.status}`);
+            return (await res.json()) as { results?: any[] };
+          }),
+        (async () => {
+          const token = await getToken();
+          const client = getSupabaseClient(token);
+          return await searchRecipes(client, trimmed);
+        })(),
+      ]);
+
+      if (controller.signal.aborted) return;
+
+      if (onlineSettled.status === 'fulfilled' && Array.isArray(onlineSettled.value.results)) {
+        const mapped: CatalogRecipe[] = onlineSettled.value.results.map((r: any, idx: number) => ({
+          id: r.id ?? `online-${idx}`,
+          title: r.title,
+          image: r.image || '',
+          readyInMinutes: Number(r.readyInMinutes) || 25,
+          servings: Number(r.servings) || 2,
+          tags: Array.isArray(r.tags) ? r.tags : ['Online Recipe'],
+          price: r.price || '$4.00/serving',
+          difficulty: r.difficulty || 'Easy',
+          keywords: [],
+          summary: r.summary || '',
+          matchPercent: typeof r.matchPercent === 'number' ? r.matchPercent : 100,
+          usedIngredients: Array.isArray(r.usedIngredients) ? r.usedIngredients : [],
+          missingIngredients: Array.isArray(r.missingIngredients) ? r.missingIngredients : [],
+          ingredients: Array.isArray(r.ingredients) ? r.ingredients : [],
+          steps: Array.isArray(r.steps) ? r.steps : [],
+          matchedLeftovers: Array.isArray(r.matchedLeftovers) ? r.matchedLeftovers : [],
+          source: r.source,
+        }));
+        setOnlineResults(mapped);
+      } else {
+        setOnlineResults([]);
       }
+
+      if (supabaseSettled.status === 'fulfilled' && Array.isArray(supabaseSettled.value)) {
+        setSupabaseResults(supabaseSettled.value);
+      } else {
+        setSupabaseResults([]);
+      }
+
+      setIsSearching(false);
     };
 
     performSearch();
-  }, [debouncedQuery, getToken]);
+
+    return () => {
+      controller.abort();
+    };
+  }, [debouncedQuery, leftoverKey, getToken]);
 
   const [savedRecipeIds, setSavedRecipeIds] = useState<Set<string>>(new Set());
 
@@ -423,11 +492,13 @@ export const Dashboard = () => {
     const normalizedQ = q.replace(/^i have\s+/i, '').trim();
 
     const catalogMatches = DISH_CATALOG.filter((item) => {
-      const inTitle = item.title.toLowerCase().includes(normalizedQ);
-      const inKeywords = item.keywords.some((k) => k.includes(normalizedQ) || normalizedQ.includes(k));
-      const inTags = item.tags.some((t) => t.toLowerCase().includes(normalizedQ));
-      const inIngredients = item.ingredients.some((ing) => ing.name.toLowerCase().includes(normalizedQ));
-      return inTitle || inKeywords || inTags || inIngredients;
+      const tokens = normalizedQ
+        .split(/\s+/)
+        .map((t) => t.replace(/[^a-z0-9]/g, ''))
+        .filter((t) => t.length >= 2);
+      if (tokens.length === 0) return false;
+      const haystack = `${item.title} ${item.keywords.join(' ')} ${item.tags.join(' ')}`.toLowerCase();
+      return haystack.includes(normalizedQ) || tokens.every((t) => haystack.includes(t));
     });
 
     const mappedSupabase: CatalogRecipe[] = supabaseResults.map((r: any, idx: number) => ({
@@ -460,7 +531,8 @@ export const Dashboard = () => {
 
     const seen = new Set<string>();
     const merged: CatalogRecipe[] = [];
-    for (const item of [...mappedSupabase, ...catalogMatches]) {
+    const fallbackList = onlineResults.length > 0 ? [] : catalogMatches;
+    for (const item of [...onlineResults, ...mappedSupabase, ...fallbackList]) {
       const key = item.title.toLowerCase();
       if (!seen.has(key)) {
         seen.add(key);
@@ -468,7 +540,7 @@ export const Dashboard = () => {
       }
     }
     return merged;
-  }, [debouncedQuery, supabaseResults]);
+  }, [debouncedQuery, supabaseResults, onlineResults]);
 
   // Filter & rank suggestions when user specifies leftover ingredients
   const displayedSuggestions = useMemo(() => {
@@ -480,10 +552,15 @@ export const Dashboard = () => {
     }
 
     const withMatches = overallSuggestions
-      .map((recipe) => ({
-        recipe,
-        matchedLeftovers: getMatchedLeftovers(recipe, leftoverIngredients),
-      }))
+      .map((recipe) => {
+        const backendMatches = Array.isArray(recipe.matchedLeftovers) ? recipe.matchedLeftovers : [];
+        const localMatches = getMatchedLeftovers(recipe, leftoverIngredients);
+        const combined = Array.from(new Set([...backendMatches, ...localMatches]));
+        return {
+          recipe,
+          matchedLeftovers: combined,
+        };
+      })
       .filter((entry) => entry.matchedLeftovers.length > 0)
       .sort((a, b) => b.matchedLeftovers.length - a.matchedLeftovers.length);
 
@@ -698,10 +775,13 @@ export const Dashboard = () => {
                     className="overflow-hidden border border-[#E5E7EB] shadow-soft-sm flex flex-col justify-between"
                   >
                     <div className="relative h-44 bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center border-b border-slate-100/50">
-                      {recipe.image ? (
+                      {recipe.image && !failedImages[String(recipe.id)] ? (
                         <img
                           src={recipe.image}
                           alt={recipe.title}
+                          onError={() =>
+                            setFailedImages((prev) => ({ ...prev, [String(recipe.id)]: true }))
+                          }
                           className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                         />
                       ) : (
