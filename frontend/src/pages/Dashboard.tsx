@@ -25,7 +25,7 @@ import type { PlannerRecipe } from '../hooks/usePlannerSuggest';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5000';
 
-interface CatalogRecipe extends PlannerRecipe {
+interface CatalogRecipe extends Omit<PlannerRecipe, 'source'> {
   price: string;
   difficulty: string;
   keywords: string[];
@@ -339,7 +339,7 @@ export const Dashboard = () => {
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   // Leftover pop-up & ingredients state
-  const [leftoverPopupStep, setLeftoverPopupStep] = useState<'closed' | 'ask' | 'input'>('closed');
+  const [isLeftoverModalOpen, setIsLeftoverModalOpen] = useState(false);
   const [leftoverIngredients, setLeftoverIngredients] = useState<string[]>([]);
   const [leftoverInput, setLeftoverInput] = useState('');
 
@@ -357,7 +357,7 @@ export const Dashboard = () => {
     if (!trimmed) {
       setSupabaseResults([]);
       setOnlineResults([]);
-      setLeftoverPopupStep('closed');
+      setIsLeftoverModalOpen(false);
       return;
     }
 
@@ -590,9 +590,6 @@ export const Dashboard = () => {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = searchQuery.trim();
-    if (!trimmed) return;
-    setLeftoverPopupStep('ask');
   };
 
   const openRecipe = (recipe: CatalogRecipe) => {
@@ -662,7 +659,7 @@ export const Dashboard = () => {
               onClick={() => {
                 setSearchQuery('');
                 setLeftoverIngredients([]);
-                setLeftoverPopupStep('closed');
+                setIsLeftoverModalOpen(false);
               }}
               className="absolute right-10 p-1 text-slate-400 hover:text-slate-600 transition cursor-pointer"
               aria-label="Clear search"
@@ -736,7 +733,7 @@ export const Dashboard = () => {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => setLeftoverPopupStep('input')}
+                onClick={() => setIsLeftoverModalOpen(true)}
                 className="text-xs font-bold"
               >
                 {leftoverIngredients.length > 0 ? 'Edit Leftovers' : 'Have Leftovers?'}
@@ -975,9 +972,9 @@ export const Dashboard = () => {
         </div>
       </div>
 
-      {/* 5. Leftover Pop-up Modal */}
+      {/* 5. Leftover Ingredients Pop-up Modal */}
       <AnimatePresence>
-        {leftoverPopupStep !== 'closed' && (
+        {isLeftoverModalOpen && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -997,20 +994,16 @@ export const Dashboard = () => {
                   </span>
                   <div>
                     <h3 className="text-lg font-black text-slate-800">
-                      {leftoverPopupStep === 'ask'
-                        ? 'Want to make from leftovers?'
-                        : 'What ingredients do you have left?'}
+                      What ingredients do you have left?
                     </h3>
                     <p className="text-xs text-slate-500 font-medium">
-                      {leftoverPopupStep === 'ask'
-                        ? `We found ${overallSuggestions.length} "${debouncedQuery.trim()}" suggestions.`
-                        : 'Add ingredients like milk, cream, garlic, or cheese.'}
+                      Add ingredients like milk, cream, garlic, or cheese.
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setLeftoverPopupStep('closed')}
+                  onClick={() => setIsLeftoverModalOpen(false)}
                   className="p-1.5 hover:bg-cream-200 rounded-xl transition cursor-pointer"
                   aria-label="Close"
                 >
@@ -1018,122 +1011,98 @@ export const Dashboard = () => {
                 </button>
               </div>
 
-              {leftoverPopupStep === 'ask' ? (
-                <div className="flex flex-col sm:flex-row gap-3 pt-1">
-                  <Button
-                    variant="primary"
-                    size="md"
-                    onClick={() => setLeftoverPopupStep('input')}
-                    className="flex-1 font-bold text-sm cursor-pointer"
+              <div className="space-y-4">
+                <form onSubmit={(e) => handleAddLeftoverIngredient(e)} className="relative flex items-center">
+                  <SearchIcon className="w-[18px] h-[18px] absolute left-3.5 pointer-events-none" />
+                  <input
+                    type="text"
+                    autoFocus
+                    placeholder="Type ingredient (e.g., milk, cream)..."
+                    value={leftoverInput}
+                    onChange={(e) => setLeftoverInput(e.target.value)}
+                    className="w-full pl-10 pr-11 py-3 bg-[#FFFDF9] border border-[#E5DDD0] rounded-base text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#9d4300] focus:ring-2 focus:ring-[#F97316]/15 shadow-soft-sm text-sm font-medium transition-all duration-200"
+                  />
+                  <button
+                    type="submit"
+                    className="absolute right-2.5 p-1.5 text-[#9d4300] hover:bg-primary-50 rounded-full transition cursor-pointer"
+                    aria-label="Add leftover ingredient"
                   >
-                    Yes, add leftovers
-                  </Button>
+                    <Plus className="w-4 h-4" strokeWidth={2} />
+                  </button>
+                </form>
+
+                {/* Quick add chips */}
+                <div className="flex flex-wrap gap-1.5">
+                  {['milk', 'cream', 'garlic', 'butter', 'cheese', 'tomato', 'onion'].map((preset) => {
+                    const alreadyAdded = leftoverIngredients.some(
+                      (item) => item.toLowerCase() === preset
+                    );
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={alreadyAdded}
+                        onClick={() => handleAddLeftoverIngredient(undefined, preset)}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                          alreadyAdded
+                            ? 'bg-[#FFF7ED] border-orange-200 text-[#9d4300] opacity-60 cursor-default'
+                            : 'bg-white border-[#E5DDD0] text-slate-600 hover:bg-cream-50'
+                        }`}
+                      >
+                        + {preset}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Added leftover chips */}
+                {leftoverIngredients.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {leftoverIngredients.map((ing) => (
+                      <span
+                        key={ing}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FFF7ED] border border-orange-200 rounded-full text-xs font-semibold text-[#9d4300]"
+                      >
+                        {ing}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveLeftoverIngredient(ing)}
+                          className="hover:text-red-500 transition cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex gap-3 pt-2">
                   <Button
                     variant="secondary"
                     size="md"
                     onClick={() => {
                       setLeftoverIngredients([]);
-                      setLeftoverPopupStep('closed');
+                      setIsLeftoverModalOpen(false);
                     }}
                     className="flex-1 font-bold text-sm cursor-pointer"
                   >
-                    No, show all
+                    Show All
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="md"
+                    onClick={() => {
+                      if (leftoverInput.trim()) {
+                        handleAddLeftoverIngredient();
+                      }
+                      setIsLeftoverModalOpen(false);
+                    }}
+                    className="flex-1 font-bold text-sm cursor-pointer"
+                  >
+                    Suggest Recipes
                   </Button>
                 </div>
-              ) : (
-                <div className="space-y-4">
-                  <form onSubmit={(e) => handleAddLeftoverIngredient(e)} className="relative flex items-center">
-                    <SearchIcon className="w-[18px] h-[18px] absolute left-3.5 pointer-events-none" />
-                    <input
-                      type="text"
-                      autoFocus
-                      placeholder="Type ingredient (e.g., milk, cream)..."
-                      value={leftoverInput}
-                      onChange={(e) => setLeftoverInput(e.target.value)}
-                      className="w-full pl-10 pr-11 py-3 bg-[#FFFDF9] border border-[#E5DDD0] rounded-base text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#9d4300] focus:ring-2 focus:ring-[#F97316]/15 shadow-soft-sm text-sm font-medium transition-all duration-200"
-                    />
-                    <button
-                      type="submit"
-                      className="absolute right-2.5 p-1.5 text-[#9d4300] hover:bg-primary-50 rounded-full transition cursor-pointer"
-                      aria-label="Add leftover ingredient"
-                    >
-                      <Plus className="w-4 h-4" strokeWidth={2} />
-                    </button>
-                  </form>
-
-                  {/* Quick add chips */}
-                  <div className="flex flex-wrap gap-1.5">
-                    {['milk', 'cream', 'garlic', 'butter', 'cheese', 'tomato', 'onion'].map((preset) => {
-                      const alreadyAdded = leftoverIngredients.some(
-                        (item) => item.toLowerCase() === preset
-                      );
-                      return (
-                        <button
-                          key={preset}
-                          type="button"
-                          disabled={alreadyAdded}
-                          onClick={() => handleAddLeftoverIngredient(undefined, preset)}
-                          className={`px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
-                            alreadyAdded
-                              ? 'bg-[#FFF7ED] border-orange-200 text-[#9d4300] opacity-60 cursor-default'
-                              : 'bg-white border-[#E5DDD0] text-slate-600 hover:bg-cream-50'
-                          }`}
-                        >
-                          + {preset}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Added leftover chips */}
-                  {leftoverIngredients.length > 0 && (
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {leftoverIngredients.map((ing) => (
-                        <span
-                          key={ing}
-                          className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FFF7ED] border border-orange-200 rounded-full text-xs font-semibold text-[#9d4300]"
-                        >
-                          {ing}
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveLeftoverIngredient(ing)}
-                            className="hover:text-red-500 transition cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="flex gap-3 pt-2">
-                    <Button
-                      variant="secondary"
-                      size="md"
-                      onClick={() => {
-                        setLeftoverIngredients([]);
-                        setLeftoverPopupStep('closed');
-                      }}
-                      className="flex-1 font-bold text-sm cursor-pointer"
-                    >
-                      Show All
-                    </Button>
-                    <Button
-                      variant="primary"
-                      size="md"
-                      onClick={() => {
-                        if (leftoverInput.trim()) {
-                          handleAddLeftoverIngredient();
-                        }
-                        setLeftoverPopupStep('closed');
-                      }}
-                      className="flex-1 font-bold text-sm cursor-pointer"
-                    >
-                      Suggest Recipes
-                    </Button>
-                  </div>
-                </div>
-              )}
+              </div>
             </motion.div>
           </motion.div>
         )}

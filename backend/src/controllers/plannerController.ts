@@ -9,7 +9,7 @@ interface PlannerIngredient {
 }
 
 interface PlannerRecipe {
-  id: number;
+  id: number | string;
   title: string;
   image: string;
   readyInMinutes: number;
@@ -21,411 +21,514 @@ interface PlannerRecipe {
   missingIngredients: PlannerIngredient[];
   steps: { number: number; step: string }[];
   ingredients: { name: string; amount: string }[];
+  source: 'spoonacular' | 'forkify';
+  sourceUrl?: string;
 }
 
-// ── In-memory cache (10-minute TTL) ───────────────────────────────────────
-
-interface CacheEntry { data: PlannerRecipe[]; expiresAt: number; }
-const cache = new Map<string, CacheEntry>();
-const CACHE_TTL = 10 * 60 * 1000;
-
-function cacheKey(servings: number, maxTime: number, ings: string): string {
-  return `${servings}:${maxTime}:${ings.toLowerCase().split(',').map(s => s.trim()).sort().join(',')}`;
+interface SpoonacularIngredient {
+  id: number;
+  name: string;
+  amount: number;
+  unit: string;
+  original?: string;
 }
 
-// ── Mock recipe database ───────────────────────────────────────────────────
-// Each recipe has a "pantry" array — the ingredients it uses.
-// The controller scores every recipe by how many pantry items match the query.
-
-const MOCK_RECIPES: Array<Omit<PlannerRecipe, 'matchPercent' | 'usedIngredients' | 'missingIngredients' | 'servings'> & { pantry: string[]; baseServings: number }> = [
-  {
-    id: 1,
-    title: 'Paneer Butter Masala',
-    image: 'https://www.vegrecipesofindia.com/wp-content/uploads/2020/08/paneer-butter-masala-1.jpg',
-    readyInMinutes: 35,
-    baseServings: 4,
-    tags: ['Vegetarian', 'Indian', 'Gluten Free'],
-    summary: 'Creamy, restaurant-style paneer in a rich tomato-butter gravy. A crowd-pleasing classic that pairs beautifully with naan or rice.',
-    pantry: ['paneer', 'butter', 'tomato', 'onion', 'garlic', 'cream', 'garam masala'],
-    steps: [
-      { number: 1, step: 'Blend tomatoes, onion, garlic and cashews into a smooth paste.' },
-      { number: 2, step: 'Heat butter in a pan. Add the blended paste and cook for 10 minutes.' },
-      { number: 3, step: 'Add cream, salt and garam masala. Simmer for 5 minutes.' },
-      { number: 4, step: 'Add cubed paneer. Cook for 5 more minutes and serve hot.' },
-    ],
-    ingredients: [
-      { name: 'Paneer', amount: '250 g' },
-      { name: 'Butter', amount: '2 tbsp' },
-      { name: 'Tomatoes', amount: '3 medium' },
-      { name: 'Onion', amount: '1 large' },
-      { name: 'Garlic', amount: '4 cloves' },
-      { name: 'Fresh cream', amount: '3 tbsp' },
-      { name: 'Garam masala', amount: '1 tsp' },
-    ],
-  },
-  {
-    id: 2,
-    title: 'Curd Rice',
-    image: 'https://www.vegrecipesofindia.com/wp-content/uploads/2021/07/curd-rice-1.jpg',
-    readyInMinutes: 15,
-    baseServings: 2,
-    tags: ['Vegetarian', 'South Indian', 'Quick'],
-    summary: 'A cooling, comforting South Indian classic — cooked rice mixed with creamy curd and tempered with mustard, curry leaves and chilli. Ready in 15 minutes.',
-    pantry: ['curd', 'rice', 'mustard seeds', 'curry leaves', 'green chilli', 'ginger', 'salt'],
-    steps: [
-      { number: 1, step: 'Cook rice until soft and slightly mushy. Let it cool to room temperature.' },
-      { number: 2, step: 'Mix rice with curd, salt and a little milk to loosen.' },
-      { number: 3, step: 'Heat oil, splutter mustard seeds, add curry leaves and green chilli.' },
-      { number: 4, step: 'Pour tempering over curd rice and mix well. Serve immediately.' },
-    ],
-    ingredients: [
-      { name: 'Cooked rice', amount: '2 cups' },
-      { name: 'Curd (yoghurt)', amount: '1 cup' },
-      { name: 'Mustard seeds', amount: '½ tsp' },
-      { name: 'Curry leaves', amount: '8–10 leaves' },
-      { name: 'Green chilli', amount: '1' },
-      { name: 'Ginger', amount: '½ inch' },
-    ],
-  },
-  {
-    id: 3,
-    title: 'Palak Paneer',
-    image: 'https://www.vegrecipesofindia.com/wp-content/uploads/2020/06/palak-paneer-1.jpg',
-    readyInMinutes: 30,
-    baseServings: 3,
-    tags: ['Vegetarian', 'Indian', 'High Protein'],
-    summary: 'Silky spinach gravy studded with golden paneer cubes. Nutritious, vibrant green and incredibly satisfying — a weeknight dinner hero.',
-    pantry: ['paneer', 'spinach', 'onion', 'tomato', 'garlic', 'ginger', 'cream'],
-    steps: [
-      { number: 1, step: 'Blanch spinach for 2 minutes, drain and blend to a smooth purée.' },
-      { number: 2, step: 'Sauté onion, garlic and ginger until golden.' },
-      { number: 3, step: 'Add tomatoes and cook until oil separates.' },
-      { number: 4, step: 'Stir in spinach purée, spices and paneer cubes. Simmer 5 minutes.' },
-    ],
-    ingredients: [
-      { name: 'Paneer', amount: '200 g' },
-      { name: 'Spinach', amount: '300 g' },
-      { name: 'Onion', amount: '1 large' },
-      { name: 'Tomato', amount: '1 medium' },
-      { name: 'Garlic', amount: '3 cloves' },
-      { name: 'Ginger', amount: '1 inch' },
-      { name: 'Fresh cream', amount: '2 tbsp' },
-    ],
-  },
-  {
-    id: 4,
-    title: 'Raita',
-    image: 'https://www.vegrecipesofindia.com/wp-content/uploads/2014/10/boondi-raita-1.jpg',
-    readyInMinutes: 10,
-    baseServings: 4,
-    tags: ['Vegetarian', 'Indian', 'Quick', 'No-Cook'],
-    summary: 'Creamy, spiced yoghurt with cucumber and boondi. The ultimate cooling side dish ready in 10 minutes — pairs with biryani, paratha or any curry.',
-    pantry: ['curd', 'cucumber', 'cumin', 'salt', 'chilli powder', 'coriander'],
-    steps: [
-      { number: 1, step: 'Whisk curd until smooth.' },
-      { number: 2, step: 'Grate or finely chop cucumber. Squeeze out excess water.' },
-      { number: 3, step: 'Mix cucumber into curd with cumin powder, salt and chilli powder.' },
-      { number: 4, step: 'Garnish with coriander and serve chilled.' },
-    ],
-    ingredients: [
-      { name: 'Curd (yoghurt)', amount: '2 cups' },
-      { name: 'Cucumber', amount: '1 medium' },
-      { name: 'Cumin powder', amount: '½ tsp' },
-      { name: 'Chilli powder', amount: '¼ tsp' },
-      { name: 'Fresh coriander', amount: 'handful' },
-    ],
-  },
-  {
-    id: 5,
-    title: 'Chicken Biryani',
-    image: 'https://www.vegrecipesofindia.com/wp-content/uploads/2020/05/chicken-biryani-1.jpg',
-    readyInMinutes: 60,
-    baseServings: 4,
-    tags: ['Non-Vegetarian', 'Indian', 'Rice Dish'],
-    summary: 'Fragrant basmati rice layered with spiced chicken and caramelised onions. The ultimate celebration dish that always impresses.',
-    pantry: ['chicken', 'rice', 'onion', 'garlic', 'ginger', 'curd', 'saffron', 'ghee'],
-    steps: [
-      { number: 1, step: 'Marinate chicken in curd, spices and lemon juice for 30 minutes.' },
-      { number: 2, step: 'Fry onions until golden. Add chicken and cook for 10 minutes.' },
-      { number: 3, step: 'Parboil basmati rice and layer over chicken.' },
-      { number: 4, step: 'Seal pot and dum cook on low heat for 20 minutes.' },
-    ],
-    ingredients: [
-      { name: 'Chicken', amount: '500 g' },
-      { name: 'Basmati rice', amount: '2 cups' },
-      { name: 'Curd (yoghurt)', amount: '½ cup' },
-      { name: 'Onions', amount: '3 large' },
-      { name: 'Ghee', amount: '3 tbsp' },
-      { name: 'Saffron', amount: 'a pinch' },
-    ],
-  },
-  {
-    id: 6,
-    title: 'Masala Omelette',
-    image: 'https://www.vegrecipesofindia.com/wp-content/uploads/2021/07/masala-omelette-1.jpg',
-    readyInMinutes: 10,
-    baseServings: 1,
-    tags: ['Quick', 'Breakfast', 'High Protein'],
-    summary: 'A spiced Indian-style omelette with onions, tomatoes and green chillies. Ready in 10 minutes and endlessly customisable.',
-    pantry: ['egg', 'onion', 'tomato', 'green chilli', 'coriander', 'butter', 'salt'],
-    steps: [
-      { number: 1, step: 'Beat eggs with salt, chopped onion, tomato, chilli and coriander.' },
-      { number: 2, step: 'Heat butter in a pan over medium-high heat.' },
-      { number: 3, step: 'Pour in egg mixture. Cook until set, then fold and serve.' },
-    ],
-    ingredients: [
-      { name: 'Eggs', amount: '2' },
-      { name: 'Onion', amount: '¼' },
-      { name: 'Tomato', amount: '¼' },
-      { name: 'Green chilli', amount: '1' },
-      { name: 'Butter', amount: '1 tsp' },
-    ],
-  },
-  {
-    id: 7,
-    title: 'Dal Tadka',
-    image: 'https://www.vegrecipesofindia.com/wp-content/uploads/2015/01/dal-tadka-1.jpg',
-    readyInMinutes: 30,
-    baseServings: 4,
-    tags: ['Vegetarian', 'Indian', 'Gluten Free', 'High Protein'],
-    summary: 'Creamy yellow lentils tempered with cumin, garlic and chilli. Comfort food at its finest — pairs perfectly with rice or roti.',
-    pantry: ['lentils', 'dal', 'onion', 'tomato', 'garlic', 'cumin', 'ghee', 'turmeric'],
-    steps: [
-      { number: 1, step: 'Pressure-cook dal with turmeric and salt until very soft.' },
-      { number: 2, step: 'Heat ghee; add cumin seeds, garlic and dried chilli.' },
-      { number: 3, step: 'Add onion and tomato. Cook until soft.' },
-      { number: 4, step: 'Pour tadka over dal, mix and serve hot.' },
-    ],
-    ingredients: [
-      { name: 'Yellow dal (toor/moong)', amount: '1 cup' },
-      { name: 'Onion', amount: '1 medium' },
-      { name: 'Tomato', amount: '1 medium' },
-      { name: 'Garlic', amount: '4 cloves' },
-      { name: 'Ghee', amount: '2 tbsp' },
-      { name: 'Cumin seeds', amount: '1 tsp' },
-      { name: 'Turmeric', amount: '½ tsp' },
-    ],
-  },
-  {
-    id: 8,
-    title: 'Pasta Aglio e Olio',
-    image: 'https://www.seriouseats.com/thmb/spaghetti-aglio-e-olio-recipe-hero-2019-9e72c34a8e6c-1500x1125.jpg',
-    readyInMinutes: 20,
-    baseServings: 2,
-    tags: ['Vegetarian', 'Italian', 'Quick'],
-    summary: 'Simple Italian pasta with just garlic, olive oil, chilli and parsley. Proof that incredible flavour can come from almost nothing.',
-    pantry: ['pasta', 'garlic', 'olive oil', 'chilli', 'parsley', 'parmesan'],
-    steps: [
-      { number: 1, step: 'Boil pasta in salted water until al dente. Reserve 1 cup pasta water.' },
-      { number: 2, step: 'Heat olive oil; gently cook sliced garlic until golden.' },
-      { number: 3, step: 'Add chilli flakes and toss in drained pasta with pasta water.' },
-      { number: 4, step: 'Finish with parsley and parmesan.' },
-    ],
-    ingredients: [
-      { name: 'Spaghetti', amount: '200 g' },
-      { name: 'Garlic', amount: '5 cloves' },
-      { name: 'Olive oil', amount: '4 tbsp' },
-      { name: 'Red chilli flakes', amount: '½ tsp' },
-      { name: 'Parsley', amount: 'handful' },
-    ],
-  },
-  {
-    id: 9,
-    title: 'Aloo Paratha',
-    image: 'https://www.vegrecipesofindia.com/wp-content/uploads/2013/09/aloo-paratha-recipe-1.jpg',
-    readyInMinutes: 40,
-    baseServings: 3,
-    tags: ['Vegetarian', 'Indian', 'Breakfast'],
-    summary: 'Flaky whole-wheat flatbreads stuffed with spiced mashed potato. A beloved Punjabi breakfast that keeps you full all morning. Serve with curd and pickle.',
-    pantry: ['potato', 'wheat flour', 'onion', 'coriander', 'green chilli', 'curd', 'butter', 'ghee'],
-    steps: [
-      { number: 1, step: 'Knead wheat flour into a soft dough. Rest 20 minutes.' },
-      { number: 2, step: 'Mix mashed potato with onion, chilli, coriander and spices.' },
-      { number: 3, step: 'Stuff dough balls with filling and roll into parathas.' },
-      { number: 4, step: 'Cook on a hot griddle with ghee until golden on both sides.' },
-    ],
-    ingredients: [
-      { name: 'Whole wheat flour', amount: '2 cups' },
-      { name: 'Potato (boiled & mashed)', amount: '3 medium' },
-      { name: 'Onion', amount: '1 small' },
-      { name: 'Green chilli', amount: '1' },
-      { name: 'Ghee', amount: '2 tbsp' },
-      { name: 'Curd (yoghurt)', amount: '¼ cup' },
-    ],
-  },
-  {
-    id: 10,
-    title: 'Tomato Soup',
-    image: 'https://www.vegrecipesofindia.com/wp-content/uploads/2015/03/tomato-soup-recipe-1.jpg',
-    readyInMinutes: 20,
-    baseServings: 2,
-    tags: ['Vegetarian', 'Quick', 'Comfort Food'],
-    summary: 'Velvety, warming tomato soup made from scratch in 20 minutes. Fresh tomatoes, a touch of cream and simple seasoning — absolute comfort in a bowl.',
-    pantry: ['tomato', 'onion', 'garlic', 'butter', 'cream', 'basil', 'salt'],
-    steps: [
-      { number: 1, step: 'Sauté onion and garlic in butter until soft.' },
-      { number: 2, step: 'Add chopped tomatoes and cook for 10 minutes.' },
-      { number: 3, step: 'Blend smooth, then strain back into the pan.' },
-      { number: 4, step: 'Stir in cream, season and simmer 2 minutes. Serve hot.' },
-    ],
-    ingredients: [
-      { name: 'Tomatoes', amount: '4 large' },
-      { name: 'Onion', amount: '1 medium' },
-      { name: 'Garlic', amount: '2 cloves' },
-      { name: 'Butter', amount: '1 tbsp' },
-      { name: 'Fresh cream', amount: '2 tbsp' },
-    ],
-  },
-  {
-    id: 11,
-    title: 'Egg Fried Rice',
-    image: 'https://www.vegrecipesofindia.com/wp-content/uploads/2020/08/egg-fried-rice-1.jpg',
-    readyInMinutes: 20,
-    baseServings: 2,
-    tags: ['Quick', 'Asian', 'High Protein'],
-    summary: 'Restaurant-style egg fried rice made at home in 20 minutes. Smoky wok flavour with crunchy vegetables, scrambled egg and soy sauce.',
-    pantry: ['egg', 'rice', 'onion', 'garlic', 'soy sauce', 'oil', 'carrot', 'capsicum'],
-    steps: [
-      { number: 1, step: 'Use day-old cooked rice. Break up any clumps.' },
-      { number: 2, step: 'Scramble eggs in hot oil. Push to the side.' },
-      { number: 3, step: 'Add garlic, onion and vegetables. Stir fry on high heat.' },
-      { number: 4, step: 'Toss in rice and soy sauce. Mix everything and serve.' },
-    ],
-    ingredients: [
-      { name: 'Cooked rice', amount: '2 cups' },
-      { name: 'Eggs', amount: '2' },
-      { name: 'Onion', amount: '1 small' },
-      { name: 'Garlic', amount: '2 cloves' },
-      { name: 'Soy sauce', amount: '2 tbsp' },
-      { name: 'Mixed vegetables', amount: '½ cup' },
-    ],
-  },
-  {
-    id: 12,
-    title: 'Lassi',
-    image: 'https://www.vegrecipesofindia.com/wp-content/uploads/2021/05/lassi-recipe-1.jpg',
-    readyInMinutes: 5,
-    baseServings: 2,
-    tags: ['Vegetarian', 'Indian', 'Drink', 'No-Cook'],
-    summary: 'Chilled, frothy yoghurt drink blended with sugar and cardamom. The classic Indian coolant — ready in 5 minutes flat.',
-    pantry: ['curd', 'sugar', 'cardamom', 'milk', 'rose water', 'ice'],
-    steps: [
-      { number: 1, step: 'Add curd, sugar, cardamom and milk to a blender.' },
-      { number: 2, step: 'Blend for 1–2 minutes until frothy.' },
-      { number: 3, step: 'Pour over ice and serve immediately.' },
-    ],
-    ingredients: [
-      { name: 'Curd (yoghurt)', amount: '1 cup' },
-      { name: 'Sugar', amount: '2 tbsp' },
-      { name: 'Cardamom powder', amount: '¼ tsp' },
-      { name: 'Milk', amount: '½ cup' },
-      { name: 'Ice cubes', amount: '4–5' },
-    ],
-  },
-];
-
-// ── Matching logic ─────────────────────────────────────────────────────────
-
-function normalise(s: string): string {
-  return s.toLowerCase().trim();
+interface SpoonacularRecipe {
+  id: number;
+  title: string;
+  image?: string;
+  readyInMinutes?: number;
+  servings?: number;
+  diets?: string[];
+  dishTypes?: string[];
+  summary?: string;
+  sourceUrl?: string;
+  usedIngredients?: SpoonacularIngredient[];
+  missedIngredients?: SpoonacularIngredient[];
+  usedIngredientCount?: number;
+  missedIngredientCount?: number;
+  analyzedInstructions?: { steps: { number: number; step: string }[] }[];
+  extendedIngredients?: SpoonacularIngredient[];
 }
 
-function scoreRecipe(
-  recipe: typeof MOCK_RECIPES[0],
-  queryIngredients: string[]
-): { used: string[]; missing: string[]; matchPercent: number } {
-  if (!queryIngredients.length) {
-    return { used: [], missing: recipe.pantry, matchPercent: 100 };
+interface ForkifySearchItem {
+  id: string;
+  title: string;
+  image_url: string;
+  publisher: string;
+}
+
+interface ForkifyIngredient {
+  quantity: number | null;
+  unit: string;
+  description: string;
+}
+
+interface ForkifyRecipeDetail {
+  id: string;
+  title: string;
+  image_url: string;
+  publisher: string;
+  source_url: string;
+  servings: number;
+  cooking_time: number | null;
+  ingredients: ForkifyIngredient[];
+}
+
+// ── In-memory caches ───────────────────────────────────────────────────────
+
+interface CacheEntry<T> {
+  data: T;
+  expiresAt: number;
+}
+
+const PLANNER_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const FORKIFY_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const FORKIFY_TIMEOUT_MS = 6000; // 6 seconds
+const FORKIFY_MAX_SEARCH_KEYWORDS = 3;
+const FORKIFY_MAX_DETAIL_CANDIDATES = 8;
+const FORKIFY_DETAIL_CONCURRENCY = 4;
+
+const plannerCache = new Map<string, CacheEntry<PlannerRecipe[]>>();
+const forkifyUrlCache = new Map<string, CacheEntry<unknown>>();
+
+function getPlannerCacheKey(servings: number, maxTime: number, ingredients: string): string {
+  return `${servings}:${maxTime}:${ingredients
+    .toLowerCase()
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .sort()
+    .join(',')}`;
+}
+
+function normalizeTitle(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function roundToTwo(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function stripHtml(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+// ── Spoonacular Helpers ────────────────────────────────────────────────────
+
+function scaleSpoonacularAmount(
+  amount: number,
+  unit: string,
+  recipeServings: number,
+  requestedServings: number
+): string {
+  if (!amount || !recipeServings) return unit ? `${amount || ''} ${unit}`.trim() : String(amount || '');
+  const scaled = roundToTwo((amount / recipeServings) * requestedServings);
+  return unit ? `${scaled} ${unit}` : `${scaled}`;
+}
+
+function mapSpoonacularRecipe(r: SpoonacularRecipe, requestedServings: number): PlannerRecipe {
+  const used = (r.usedIngredients ?? []).length || (r.usedIngredientCount ?? 0);
+  const missed = (r.missedIngredients ?? []).length || (r.missedIngredientCount ?? 0);
+  const total = used + missed;
+  const matchPercent = total > 0 ? Math.round((used / total) * 100) : 100;
+
+  const tags: string[] = [
+    ...(r.diets ?? []).map((d) => d.replace(/-/g, ' ')),
+    ...(r.dishTypes ?? []),
+  ]
+    .map((t) => t.charAt(0).toUpperCase() + t.slice(1))
+    .slice(0, 4);
+
+  const summary = r.summary
+    ? stripHtml(r.summary).slice(0, 200)
+    : 'A delicious recipe matched to your pantry.';
+
+  const steps = (r.analyzedInstructions?.[0]?.steps ?? []).map((s) => ({
+    number: s.number,
+    step: s.step,
+  }));
+
+  const baseServings = r.servings && r.servings > 0 ? r.servings : requestedServings;
+
+  const ingredients = (r.extendedIngredients ?? []).map((ing) => ({
+    name: ing.name,
+    amount: scaleSpoonacularAmount(ing.amount, ing.unit, baseServings, requestedServings),
+  }));
+
+  const usedIngredients = (r.usedIngredients ?? []).map((ing) => ({
+    name: ing.name,
+    amount: ing.amount,
+    unit: ing.unit,
+  }));
+
+  const missingIngredients = (r.missedIngredients ?? []).map((ing) => ({
+    name: ing.name,
+    amount: ing.amount,
+    unit: ing.unit,
+  }));
+
+  return {
+    id: r.id,
+    title: r.title,
+    image: r.image ?? '',
+    readyInMinutes: r.readyInMinutes ?? 30,
+    servings: requestedServings,
+    tags,
+    summary,
+    matchPercent,
+    usedIngredients,
+    missingIngredients,
+    steps,
+    ingredients,
+    source: 'spoonacular',
+    sourceUrl: r.sourceUrl,
+  };
+}
+
+async function fetchSpoonacular(
+  ingredientsRaw: string,
+  maxTime: number,
+  requestedServings: number
+): Promise<{ recipes: PlannerRecipe[]; failed: boolean; quotaHit: boolean }> {
+  const apiKey = (process.env.SPOONACULAR_API_KEY || '').trim();
+  if (!apiKey) {
+    console.log('[Planner] Spoonacular key not configured; triggering Forkify fallback.');
+    return { recipes: [], failed: true, quotaHit: false };
   }
 
-  const used: string[] = [];
-  const missing: string[] = [];
+  try {
+    const params = new URLSearchParams({
+      maxReadyTime: String(maxTime),
+      sort: 'max-used-ingredients',
+      fillIngredients: 'true',
+      addRecipeInformation: 'true',
+      instructionsRequired: 'true',
+      number: '12',
+    });
+    if (ingredientsRaw) {
+      params.set('includeIngredients', ingredientsRaw);
+    }
 
-  for (const pantryItem of recipe.pantry) {
-    const matched = queryIngredients.some(q =>
-      normalise(pantryItem).includes(normalise(q)) ||
-      normalise(q).includes(normalise(pantryItem))
+    const res = await fetch(`https://api.spoonacular.com/recipes/complexSearch?${params}`, {
+      headers: { 'x-api-key': apiKey },
+    });
+
+    if (res.status === 402 || res.status === 429) {
+      console.warn(`[Planner] Spoonacular quota exceeded (HTTP ${res.status}); falling back to Forkify.`);
+      return { recipes: [], failed: true, quotaHit: true };
+    }
+
+    if (!res.ok) {
+      console.warn(`[Planner] Spoonacular failed (HTTP ${res.status}); falling back to Forkify.`);
+      return { recipes: [], failed: true, quotaHit: false };
+    }
+
+    const data = (await res.json()) as { results?: SpoonacularRecipe[] };
+    const mapped = (data.results ?? []).map((r) => mapSpoonacularRecipe(r, requestedServings));
+    return { recipes: mapped, failed: false, quotaHit: false };
+  } catch (err: any) {
+    console.warn('[Planner] Spoonacular request error:', err?.message);
+    return { recipes: [], failed: true, quotaHit: false };
+  }
+}
+
+// ── Forkify Helpers ────────────────────────────────────────────────────────
+
+function getForkifyBaseUrl(): string {
+  return (process.env.FORKIFY_BASE_URL || 'https://forkify-api.herokuapp.com/api/v2/recipes')
+    .trim()
+    .replace(/\/+$/, '');
+}
+
+function getForkifyApiKey(): string | null {
+  const raw = (process.env.FORKIFY_API_KEY || '').trim();
+  if (!raw || raw.toLowerCase() === 'your_key_here') return null;
+  return raw;
+}
+
+function appendForkifyKey(url: string, apiKey: string | null): string {
+  if (!apiKey) return url;
+  const separator = url.includes('?') ? '&' : '?';
+  return `${url}${separator}key=${encodeURIComponent(apiKey)}`;
+}
+
+async function fetchForkifyJson<T>(urlWithoutKey: string, apiKey: string | null): Promise<T | null> {
+  const cacheKey = urlWithoutKey;
+  const cached = forkifyUrlCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data as T;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), FORKIFY_TIMEOUT_MS);
+
+  try {
+    const requestUrl = appendForkifyKey(urlWithoutKey, apiKey);
+    const res = await fetch(requestUrl, { signal: controller.signal });
+    if (!res.ok) {
+      console.warn(`[Planner] Forkify HTTP ${res.status} for ${urlWithoutKey}`);
+      return null;
+    }
+
+    const json = (await res.json()) as T;
+    forkifyUrlCache.set(cacheKey, {
+      data: json,
+      expiresAt: Date.now() + FORKIFY_CACHE_TTL_MS,
+    });
+    return json;
+  } catch (err: any) {
+    const reason = err?.name === 'AbortError' ? 'timeout (6s)' : err?.message || 'unknown error';
+    console.warn(`[Planner] Forkify fetch failed (${reason}) for ${urlWithoutKey}`);
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function runWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = [];
+  let index = 0;
+
+  async function next(): Promise<void> {
+    while (index < items.length) {
+      const current = index++;
+      results[current] = await worker(items[current]);
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(limit, items.length) }, () => next());
+  await Promise.all(workers);
+  return results;
+}
+
+function mapForkifyRecipe(
+  detail: ForkifyRecipeDetail,
+  pantryList: string[],
+  requestedServings: number
+): PlannerRecipe {
+  const baseServings = detail.servings && detail.servings > 0 ? detail.servings : 1;
+  const scaleFactor = requestedServings / baseServings;
+  const pantryLower = pantryList.map((p) => p.toLowerCase().trim()).filter(Boolean);
+
+  const usedIngredients: PlannerIngredient[] = [];
+  const missingIngredients: PlannerIngredient[] = [];
+  const ingredients: { name: string; amount: string }[] = [];
+
+  for (const ing of detail.ingredients ?? []) {
+    const description = String(ing.description || '').trim();
+    if (!description) continue;
+
+    const unit = String(ing.unit || '').trim();
+    const hasQuantity = typeof ing.quantity === 'number' && !Number.isNaN(ing.quantity);
+    const scaledQuantity = hasQuantity ? roundToTwo((ing.quantity as number) * scaleFactor) : null;
+
+    ingredients.push({
+      name: description,
+      amount: scaledQuantity !== null
+        ? (unit ? `${scaledQuantity} ${unit}` : `${scaledQuantity}`)
+        : unit,
+    });
+
+    const descLower = description.toLowerCase();
+    const isUsed = pantryLower.length > 0 && pantryLower.some((term) => descLower.includes(term));
+
+    const plannerIng: PlannerIngredient = {
+      name: description,
+      amount: scaledQuantity ?? 0,
+      unit,
+    };
+
+    if (isUsed) {
+      usedIngredients.push(plannerIng);
+    } else {
+      missingIngredients.push(plannerIng);
+    }
+  }
+
+  const totalCount = usedIngredients.length + missingIngredients.length;
+  const matchPercent =
+    pantryLower.length === 0
+      ? 100
+      : totalCount > 0
+      ? Math.round((usedIngredients.length / totalCount) * 100)
+      : 0;
+
+  return {
+    id: detail.id,
+    title: detail.title,
+    image: detail.image_url || '',
+    readyInMinutes: detail.cooking_time as number,
+    servings: requestedServings,
+    tags: detail.publisher ? [detail.publisher] : [],
+    summary: detail.publisher
+      ? `Recipe by ${detail.publisher}. View the full method on the original site.`
+      : 'View the full method on the original recipe page.',
+    matchPercent,
+    usedIngredients,
+    missingIngredients,
+    steps: [],
+    ingredients,
+    source: 'forkify',
+    sourceUrl: detail.source_url,
+  };
+}
+
+async function fetchForkifyFallback(
+  pantryList: string[],
+  maxTime: number,
+  requestedServings: number
+): Promise<PlannerRecipe[]> {
+  try {
+    const baseUrl = getForkifyBaseUrl();
+    const apiKey = getForkifyApiKey();
+
+    // 1. Search up to 3 pantry ingredients individually; fall back to "chicken" if empty
+    const keywords =
+      pantryList.length > 0
+        ? pantryList.slice(0, FORKIFY_MAX_SEARCH_KEYWORDS)
+        : ['chicken'];
+
+    const searchResponses = await Promise.all(
+      keywords.map((keyword) => {
+        const searchUrl = `${baseUrl}?search=${encodeURIComponent(keyword)}`;
+        return fetchForkifyJson<{ data?: { recipes?: ForkifySearchItem[] } }>(searchUrl, apiKey);
+      })
     );
-    if (matched) used.push(pantryItem);
-    else missing.push(pantryItem);
+
+    // Merge and dedupe candidates by id and normalized title
+    const seenIds = new Set<string>();
+    const seenTitles = new Set<string>();
+    const mergedCandidates: ForkifySearchItem[] = [];
+
+    for (const resp of searchResponses) {
+      const list = resp?.data?.recipes ?? [];
+      for (const item of list) {
+        const normTitle = normalizeTitle(item.title || '');
+        if (!item.id || seenIds.has(item.id) || (normTitle && seenTitles.has(normTitle))) {
+          continue;
+        }
+        seenIds.add(item.id);
+        if (normTitle) seenTitles.add(normTitle);
+        mergedCandidates.push(item);
+      }
+    }
+
+    // 2. Fetch details only for top 8 merged candidates with concurrency limit 4
+    const topCandidates = mergedCandidates.slice(0, FORKIFY_MAX_DETAIL_CANDIDATES);
+    if (topCandidates.length === 0) return [];
+
+    const detailResponses = await runWithConcurrency(
+      topCandidates,
+      FORKIFY_DETAIL_CONCURRENCY,
+      (candidate) => {
+        const detailUrl = `${baseUrl}/${encodeURIComponent(candidate.id)}`;
+        return fetchForkifyJson<{ data?: { recipe?: ForkifyRecipeDetail } }>(detailUrl, apiKey);
+      }
+    );
+
+    // 3. Filter by maxTime using cooking_time; drop recipes with no cooking_time
+    const mapped: PlannerRecipe[] = [];
+    for (const resp of detailResponses) {
+      const recipe = resp?.data?.recipe;
+      if (!recipe) continue;
+      if (typeof recipe.cooking_time !== 'number' || recipe.cooking_time <= 0) continue;
+      if (recipe.cooking_time > maxTime) continue;
+
+      mapped.push(mapForkifyRecipe(recipe, pantryList, requestedServings));
+    }
+
+    return mapped;
+  } catch (err: any) {
+    console.warn('[Planner] Forkify fallback error:', err?.message);
+    return [];
   }
-
-  const matchPercent = recipe.pantry.length > 0
-    ? Math.round((used.length / recipe.pantry.length) * 100)
-    : 100;
-
-  return { used, missing, matchPercent };
-}
-
-function scaleAmount(amount: string, factor: number): string {
-  if (factor === 1) return amount;
-  return amount.replace(/([\d.½¼¾]+)/g, (match) => {
-    // Handle fractions
-    const fractionMap: Record<string, number> = { '½': 0.5, '¼': 0.25, '¾': 0.75 };
-    const val = fractionMap[match] ?? parseFloat(match);
-    if (isNaN(val)) return match;
-    const scaled = Math.round(val * factor * 10) / 10;
-    return String(scaled);
-  });
 }
 
 // ── Controller ─────────────────────────────────────────────────────────────
 
 export async function suggestRecipes(req: Request, res: Response): Promise<void> {
   try {
-    const servingsRaw = Math.max(1, Math.min(50, Number(req.query.servings) || 1));
+    const servingsRaw = Number(req.query.servings) || 1;
+    const servings = Math.max(1, Math.min(50, servingsRaw));
     const maxTime = Number(req.query.maxTime) || 60;
     const ingredientsRaw = String(req.query.ingredients || '').trim();
-    const queryIngredients = ingredientsRaw
-      ? ingredientsRaw.split(',').map(s => s.trim()).filter(Boolean)
+    const pantryList = ingredientsRaw
+      ? ingredientsRaw.split(',').map((s) => s.trim()).filter(Boolean)
       : [];
 
-    const key = cacheKey(servingsRaw, maxTime, ingredientsRaw);
-    const cached = cache.get(key);
+    const key = getPlannerCacheKey(servings, maxTime, ingredientsRaw);
+    const cached = plannerCache.get(key);
     if (cached && cached.expiresAt > Date.now()) {
+      console.log(
+        `[Planner] Cache hit (${cached.data.length} results):`,
+        cached.data.map((r) => `${r.title} [${r.source}]`).join(' | ')
+      );
       res.json({ results: cached.data, count: cached.data.length, fromCache: true });
       return;
     }
 
-    // Filter by time
-    const timeFiltered = MOCK_RECIPES.filter(r => r.readyInMinutes <= maxTime);
+    // 1. Primary source: Spoonacular
+    const spoonacular = await fetchSpoonacular(ingredientsRaw, maxTime, servings);
+    let combined: PlannerRecipe[] = [...spoonacular.recipes];
 
-    // Score by ingredient match
-    const scored = timeFiltered.map(recipe => {
-      const { used, missing, matchPercent } = scoreRecipe(recipe, queryIngredients);
-      const scaleFactor = recipe.baseServings > 0 ? servingsRaw / recipe.baseServings : 1;
+    // 2. Fallback trigger: < 5 results, error, or quota hit (402/429)
+    const shouldCallForkify =
+      spoonacular.failed || spoonacular.quotaHit || spoonacular.recipes.length < 5;
 
-      const result: PlannerRecipe = {
-        id: recipe.id,
-        title: recipe.title,
-        image: recipe.image,
-        readyInMinutes: recipe.readyInMinutes,
-        servings: servingsRaw,
-        tags: recipe.tags,
-        summary: recipe.summary,
-        matchPercent,
-        usedIngredients: used.map(name => ({ name, amount: 1, unit: '' })),
-        missingIngredients: missing.map(name => ({ name, amount: 1, unit: '' })),
-        steps: recipe.steps,
-        ingredients: recipe.ingredients.map(ing => ({
-          name: ing.name,
-          amount: scaleAmount(ing.amount, scaleFactor),
-        })),
-      };
-      return result;
-    });
+    if (shouldCallForkify) {
+      const forkifyRecipes = await fetchForkifyFallback(pantryList, maxTime, servings);
+      combined = [...combined, ...forkifyRecipes];
+    }
 
-    // Sort: by matchPercent desc, then by time asc
-    scored.sort((a, b) =>
-      b.matchPercent !== a.matchPercent
-        ? b.matchPercent - a.matchPercent
-        : a.readyInMinutes - b.readyInMinutes
+    // 3. Dedupe by normalized title (prefer Spoonacular because it appears first)
+    const seenTitles = new Set<string>();
+    const deduped: PlannerRecipe[] = [];
+    for (const recipe of combined) {
+      const normTitle = normalizeTitle(recipe.title);
+      if (seenTitles.has(normTitle)) continue;
+      seenTitles.add(normTitle);
+      deduped.push(recipe);
+    }
+
+    // 4. Sort by matchPercent descending
+    deduped.sort((a, b) => b.matchPercent - a.matchPercent);
+
+    // Log which source supplied each result (no secrets)
+    console.log(
+      `[Planner] Returning ${deduped.length} result(s):`,
+      deduped.length > 0
+        ? deduped.map((r) => `${r.title} [${r.source}]`).join(' | ')
+        : 'none'
     );
 
-    cache.set(key, { data: scored, expiresAt: Date.now() + CACHE_TTL });
-    res.json({ results: scored, count: scored.length });
+    if (deduped.length > 0) {
+      plannerCache.set(key, {
+        data: deduped,
+        expiresAt: Date.now() + PLANNER_CACHE_TTL_MS,
+      });
+    }
+
+    res.json({ results: deduped, count: deduped.length });
   } catch (err: any) {
-    console.error('[plannerController] Error:', err.message);
+    console.error('[Planner] Unexpected error:', err?.message);
     res.status(500).json({ error: 'Could not fetch recipes right now. Please try again.' });
   }
 }

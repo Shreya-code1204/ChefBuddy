@@ -10,7 +10,7 @@ export interface PlannerIngredient {
 }
 
 export interface PlannerRecipe {
-  id: number;
+  id: number | string;
   title: string;
   image: string;
   readyInMinutes: number;
@@ -22,6 +22,8 @@ export interface PlannerRecipe {
   missingIngredients: PlannerIngredient[];
   steps: { number: number; step: string }[];
   ingredients: { name: string; amount: string }[];
+  source?: 'spoonacular' | 'forkify';
+  sourceUrl?: string;
 }
 
 interface UsePlannerSuggestResult {
